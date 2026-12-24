@@ -1,0 +1,2935 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>RealEstate360 — Real Estate Portfolio &amp; Operations</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <script>
+        function openModal(id) {
+            var m = document.getElementById(id);
+            if (!m) {
+                showClientToast("The requested dialog could not be found.", "error");
+                return;
+            }
+            m.style.display = "block";
+            m.style.backgroundColor = "rgba(15, 23, 42, 0.55)";
+            m.style.zIndex = "1060";
+            m.style.opacity = "1";
+            m.setAttribute("aria-hidden", "false");
+            m.classList.add("show");
+            document.body.style.overflow = "hidden";
+        }
+
+        function closeModal(id) {
+            var m = document.getElementById(id);
+            if (!m) return;
+            m.classList.remove("show");
+            m.style.display = "none";
+            m.style.opacity = "0";
+            m.setAttribute("aria-hidden", "true");
+            if (!document.querySelector(".modal.show")) {
+                document.body.style.overflow = "";
+            }
+        }
+
+        function openDeleteModal(btn) {
+            if (!btn) return;
+            var form = document.getElementById("universalDeleteForm");
+            var input = document.getElementById("deleteHiddenInput");
+            if (!form || !input) {
+                showClientToast("The deletion dialog could not be found.", "error");
+                return;
+            }
+            var action = btn.getAttribute("data-action") || "";
+            var param = btn.getAttribute("data-param") || "id";
+            var id = btn.getAttribute("data-id") || "";
+            var label = btn.getAttribute("data-label") || ("Record #" + id);
+            var note = btn.getAttribute("data-note") || "Are you sure you want to delete this record?";
+
+            form.setAttribute("action", action);
+            input.setAttribute("name", param);
+            input.value = id;
+
+            var lblEl = document.getElementById("deleteTargetLabel");
+            var noteEl = document.getElementById("deleteTargetNote");
+            if (lblEl) lblEl.textContent = "#" + id + " — " + label;
+            if (noteEl) noteEl.textContent = note;
+
+            openModal("deleteConfirmModal");
+        }
+
+        function syncContractAmounts(selectEl) {
+            var rentInput = document.getElementById("contractRentInput");
+            var depositInput = document.getElementById("contractDepositInput");
+            if (!selectEl || !rentInput || !depositInput) return;
+            var opt = selectEl.options[selectEl.selectedIndex];
+            if (opt && opt.value) {
+                rentInput.value = opt.getAttribute("data-rent") || "";
+                depositInput.value = opt.getAttribute("data-deposit") || "";
+            } else {
+                rentInput.value = "";
+                depositInput.value = "";
+            }
+        }
+
+        function dismissToast(el) {
+            if (!el || el.dataset.closing === "1") return;
+            el.dataset.closing = "1";
+            el.classList.remove("show");
+            el.classList.add("hiding");
+            setTimeout(function () {
+                if (el.parentNode) el.parentNode.removeChild(el);
+            }, 320);
+        }
+
+        function scheduleToastAutoHide(el, durationMs) {
+            if (!el) return;
+            var timer = null;
+            var bar = el.querySelector(".re-toast-progress");
+            if (bar) {
+                bar.style.transitionDuration = durationMs + "ms";
+                requestAnimationFrame(function () {
+                    requestAnimationFrame(function () {
+                        bar.style.transform = "scaleX(0)";
+                    });
+                });
+            }
+            var startTimer = function (ms) {
+                if (timer) clearTimeout(timer);
+                timer = setTimeout(function () {
+                    dismissToast(el);
+                }, ms);
+            };
+            startTimer(durationMs);
+            el.addEventListener("mouseenter", function () {
+                if (timer) clearTimeout(timer);
+                if (bar) {
+                    var computed = window.getComputedStyle(bar).transform;
+                    bar.style.transitionDuration = "0ms";
+                    bar.style.transform = computed;
+                }
+            });
+            el.addEventListener("mouseleave", function () {
+                if (bar) {
+                    void bar.offsetHeight;
+                    bar.style.transitionDuration = "2500ms";
+                    bar.style.transform = "scaleX(0)";
+                }
+                startTimer(2500);
+            });
+        }
+
+        function showClientToast(message, type) {
+            var container = document.getElementById("reToastContainer");
+            if (!container) return;
+            var isErr = type === "error";
+            var toast = document.createElement("div");
+            toast.className = "re-toast " + (isErr ? "re-toast-error" : "re-toast-success") + " show";
+            toast.setAttribute("role", "alert");
+
+            var bodyWrap = document.createElement("div");
+            bodyWrap.className = "d-flex align-items-start gap-2 p-3";
+
+            var icon = document.createElement("i");
+            icon.className = "bi " + (isErr ? "bi-exclamation-triangle-fill" : "bi-check-circle-fill") + " fs-5 flex-shrink-0 mt-1";
+
+            var textWrap = document.createElement("div");
+            textWrap.className = "flex-grow-1";
+
+            var title = document.createElement("div");
+            title.className = "fw-bold small mb-1";
+            title.textContent = isErr ? "Operation Failed" : "Operation Successful";
+
+            var msg = document.createElement("div");
+            msg.className = "small opacity-100";
+            msg.textContent = message;
+
+            textWrap.appendChild(title);
+            textWrap.appendChild(msg);
+
+            var closeBtn = document.createElement("button");
+            closeBtn.type = "button";
+            closeBtn.className = "btn-close btn-close-white ms-2 flex-shrink-0";
+            closeBtn.setAttribute("aria-label", "Close");
+            closeBtn.addEventListener("click", function () { dismissToast(toast); });
+
+            bodyWrap.appendChild(icon);
+            bodyWrap.appendChild(textWrap);
+            bodyWrap.appendChild(closeBtn);
+
+            var progress = document.createElement("div");
+            progress.className = "re-toast-progress";
+
+            toast.appendChild(bodyWrap);
+            toast.appendChild(progress);
+            container.appendChild(toast);
+
+            scheduleToastAutoHide(toast, isErr ? 7000 : 5000);
+        }
+
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape") {
+                document.querySelectorAll(".modal.show").forEach(function (m) {
+                    closeModal(m.id);
+                });
+            }
+        });
+    </script>
+    <style>
+        :root {
+            --primary-grad: linear-gradient(135deg, #0f172a 0%, #1e3a8a 48%, #0284c7 100%);
+            --accent-grad: linear-gradient(135deg, #2563eb 0%, #06b6d4 100%);
+            --sub-grad: linear-gradient(135deg, #0f766e 0%, #0ea5e9 100%);
+        }
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: linear-gradient(180deg, #eef4fa 0%, #e3ecf6 100%);
+            min-height: 100vh;
+            color: #0f172a;
+            position: relative;
+        }
+        .hero-header {
+            background: var(--primary-grad);
+            color: #fff;
+            position: relative;
+            overflow: hidden;
+            border-bottom: 3px solid #38bdf8;
+        }
+        .hero-header::after {
+            content: "";
+            position: absolute;
+            top: -40%;
+            right: -10%;
+            width: 420px;
+            height: 420px;
+            background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, transparent 70%);
+            pointer-events: none;
+        }
+        .brand-logo-wrap {
+            width: 58px;
+            height: 58px;
+            border-radius: 50%;
+            padding: 2px;
+            background: linear-gradient(135deg, #f3d27a, #1ea8b8);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .brand-logo-wrap img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 50%;
+            display: block;
+        }
+        .stat-card {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            backdrop-filter: blur(10px);
+            border-radius: 14px;
+            transition: transform 0.2s ease, background 0.2s ease;
+            height: 100%;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            background: rgba(255, 255, 255, 0.15);
+        }
+        .nav-strip {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(10px);
+            border-radius: 14px;
+            padding: 6px;
+            box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+            display: flex;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            gap: 4px;
+        }
+        .nav-strip .nav-link {
+            color: #475569;
+            font-weight: 600;
+            font-size: 0.86rem;
+            border-radius: 10px;
+            padding: 8px 13px;
+            white-space: nowrap;
+            transition: all 0.2s ease;
+        }
+        .nav-strip .nav-link:hover {
+            background: #eff6ff;
+            color: #1d4ed8;
+        }
+        .nav-strip .nav-link.active {
+            background: var(--accent-grad);
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.32);
+        }
+        .sub-pills .nav-link {
+            color: #334155;
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            font-weight: 600;
+            font-size: 0.84rem;
+            border-radius: 10px;
+            padding: 7px 14px;
+        }
+        .sub-pills .nav-link.active {
+            background: var(--sub-grad);
+            border-color: transparent;
+            color: #ffffff;
+            box-shadow: 0 4px 10px rgba(14, 165, 233, 0.28);
+        }
+        .modern-card {
+            border: 1px solid rgba(226, 232, 240, 0.85);
+            border-radius: 16px;
+            overflow: hidden;
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(5px);
+            box-shadow: 0 10px 28px rgba(15, 23, 42, 0.05);
+        }
+        .btn-grad-primary {
+            background: var(--accent-grad);
+            border: none;
+            color: #fff;
+            font-weight: 600;
+            box-shadow: 0 4px 14px rgba(2, 132, 199, 0.3);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .btn-grad-primary:hover {
+            color: #fff;
+            transform: translateY(-1px);
+            box-shadow: 0 6px 18px rgba(2, 132, 199, 0.4);
+        }
+        .btn-grad-primary:disabled {
+            opacity: 0.7;
+            transform: none;
+        }
+        .sortable-th {
+            cursor: pointer;
+            user-select: none;
+            white-space: nowrap;
+        }
+        .sortable-th:hover {
+            color: #0284c7;
+        }
+        .table > :not(caption) > * > * {
+            padding: 0.68rem 0.75rem;
+        }
+        .sql-console {
+            background: #0f172a;
+            color: #e2e8f0;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 0.8rem;
+        }
+        .sql-console-item {
+            border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+            padding: 8px 16px;
+        }
+        .sql-console-item:last-child {
+            border-bottom: none;
+        }
+        .sql-collapse-wrapper {
+            display: grid;
+            grid-template-rows: 1fr;
+            opacity: 1;
+            transition: grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+        }
+        .sql-collapse-wrapper.is-collapsed {
+            grid-template-rows: 0fr;
+            opacity: 0;
+        }
+        .sql-collapse-inner {
+            overflow: hidden;
+        }
+        .sql-chevron {
+            display: inline-block;
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .sql-chevron.rotated {
+            transform: rotate(-180deg);
+        }
+
+        /* Sağ üst bildirim kartları (Toast) */
+        .re-toast-container {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            z-index: 1090;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-width: 430px;
+            width: calc(100% - 32px);
+            pointer-events: none;
+        }
+        .re-toast {
+            pointer-events: auto;
+            border-radius: 14px;
+            color: #ffffff;
+            overflow: hidden;
+            position: relative;
+            box-shadow: 0 14px 36px rgba(15, 23, 42, 0.28);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            opacity: 0;
+            transform: translateX(30px);
+            transition: opacity 0.28s ease, transform 0.28s ease;
+        }
+        .re-toast.show {
+            opacity: 1;
+            transform: translateX(0);
+            animation: toastSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .re-toast.hiding {
+            opacity: 0;
+            transform: translateX(32px);
+        }
+        .re-toast-success {
+            background: linear-gradient(135deg, #15803d 0%, #16a34a 100%);
+        }
+        .re-toast-error {
+            background: linear-gradient(135deg, #b91c1c 0%, #dc2626 100%);
+        }
+        .re-toast-progress {
+            height: 4px;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.55);
+            transform-origin: left center;
+            transform: scaleX(1);
+            transition-property: transform;
+            transition-timing-function: linear;
+        }
+        @keyframes toastSlideIn {
+            from { opacity: 0; transform: translateX(40px) scale(0.97); }
+            to   { opacity: 1; transform: translateX(0) scale(1); }
+        }
+
+        /* Mimari şehir silüeti arka plan animasyonu */
+        .city-bg-stage {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        .city-skyline-track {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            display: flex;
+            width: 2400px;
+            animation: cityPanLoop 80s linear infinite;
+            will-change: transform;
+        }
+        .city-skyline-track svg {
+            width: 1200px;
+            height: 320px;
+            flex-shrink: 0;
+            display: block;
+        }
+        .city-window-pulse {
+            animation: windowSoftGlow 5s ease-in-out infinite alternate;
+        }
+        @keyframes cityPanLoop {
+            0%   { transform: translateX(0); }
+            100% { transform: translateX(-1200px); }
+        }
+        @keyframes windowSoftGlow {
+            0%   { opacity: 0.35; }
+            100% { opacity: 0.85; }
+        }
+
+        /* Keep dense editing controls readable without shrinking or truncating their values. */
+        @media (min-width: 1200px) {
+            .hero-header > .container,
+            body > .container {
+                width: 96%;
+                max-width: 1600px;
+            }
+        }
+        .table-responsive {
+            overflow-x: auto;
+        }
+        .active-data-table > :not(caption) > * > * { padding-inline: .65rem; }
+        .active-data-table th { vertical-align: middle; }
+        .active-data-table td { vertical-align: middle; }
+        .active-data-table td .badge { max-width: 100%; }
+        .row-edit {
+            display: grid;
+            gap: 0.375rem;
+            align-items: center;
+        }
+        .row-edit > .form-control,
+        .row-edit > .form-select {
+            min-width: 0;
+            width: 100%;
+        }
+        .row-edit > button {
+            min-width: 2.125rem;
+            align-self: center;
+        }
+        .row-edit > input[type="number"] {
+            text-align: end;
+            font-variant-numeric: tabular-nums;
+            appearance: textfield;
+            -moz-appearance: textfield;
+            padding-inline: 0.5rem;
+        }
+        .row-edit > input[type="number"]::-webkit-inner-spin-button,
+        .row-edit > input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        .row-edit > textarea {
+            min-height: 2.8rem;
+            max-height: 8rem;
+            resize: vertical;
+            line-height: 1.35;
+        }
+        .row-edit-properties {
+            grid-template-columns: minmax(7.75rem, 1fr) minmax(7.75rem, 1fr) minmax(9.5rem, 1.15fr) auto;
+            min-width: 28.25rem;
+        }
+        .row-edit-buildings {
+            grid-template-columns: minmax(12rem, 1.5fr) minmax(7.5rem, 1fr) auto;
+            min-width: 22.5rem;
+        }
+        .row-edit-branches {
+            grid-template-columns: minmax(15rem, 1.15fr) minmax(9rem, 0.75fr) minmax(16rem, 1.2fr) auto;
+            min-width: 43.25rem;
+        }
+        .row-edit-managers,
+        .row-edit-owners {
+            grid-template-columns: minmax(9rem, .7fr) minmax(16rem, 1.15fr) minmax(14rem, 1.25fr) auto;
+            min-width: 42.25rem;
+        }
+        .row-edit-tenants {
+            grid-template-columns: minmax(9rem, 1fr) minmax(10rem, 1.2fr) minmax(8.5rem, .95fr) auto;
+            min-width: 30.75rem;
+        }
+        .row-edit-agents {
+            grid-template-columns: minmax(18rem, 1.5fr) minmax(9.5rem, .8fr) minmax(9rem, .8fr) auto;
+            min-width: 39.75rem;
+        }
+        .row-edit-contracts {
+            grid-template-columns: minmax(9.5rem, 1fr) auto;
+            min-width: 12rem;
+        }
+        .row-edit-appointments {
+            grid-template-columns: minmax(9.5rem, .85fr) minmax(14rem, 1.4fr) auto;
+            min-width: 26.5rem;
+        }
+        .table-search {
+            width: clamp(13rem, 24vw, 19rem);
+            max-width: 100%;
+        }
+        .table-search .form-control { min-width: 0; }
+        .appointment-time { letter-spacing: 0.015em; font-variant-numeric: tabular-nums; }
+        @media (max-width: 767.98px) {
+            .stat-card { gap: .4rem; padding-inline: .65rem !important; }
+            .stat-card .h4 { font-size: 1.05rem; }
+            .stat-card > i { font-size: 1.2rem !important; }
+            .table-search { width: 100%; min-width: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- ARKA PLAN MİMARİ ŞEHİR ANİMASYONU -->
+<div class="city-bg-stage" aria-hidden="true">
+    <div class="city-skyline-track">
+        <svg viewBox="0 0 1200 320">
+            <g fill="rgba(148, 176, 212, 0.32)" stroke="rgba(71, 105, 148, 0.22)" stroke-width="1">
+                <rect x="65" y="130" width="60" height="190"/>
+                <rect x="195" y="75" width="68" height="245"/>
+                <line x1="229" y1="42" x2="229" y2="75" stroke-width="2"/>
+                <rect x="330" y="145" width="65" height="175"/>
+                <rect x="495" y="95" width="70" height="225"/>
+                <rect x="640" y="65" width="72" height="255"/>
+                <line x1="676" y1="32" x2="676" y2="65" stroke-width="2"/>
+                <rect x="795" y="135" width="64" height="185"/>
+                <rect x="945" y="82" width="74" height="238"/>
+                <line x1="982" y1="44" x2="982" y2="82" stroke-width="2"/>
+                <rect x="1090" y="140" width="62" height="180"/>
+            </g>
+            <g fill="rgba(203, 221, 242, 0.85)" stroke="rgba(30, 58, 138, 0.24)" stroke-width="1.5">
+                <polygon points="18,320 18,236 56,204 94,236 94,320"/>
+                <rect x="106" y="168" width="72" height="152"/>
+                <rect x="102" y="162" width="80" height="6"/>
+                <rect x="190" y="102" width="64" height="218"/>
+                <rect x="204" y="88" width="36" height="14"/>
+                <polygon points="266,320 266,246 306,216 346,246 346,320"/>
+                <rect x="360" y="182" width="68" height="138"/>
+                <rect x="442" y="120" width="68" height="200"/>
+                <polygon points="524,320 524,238 562,206 600,238 600,320"/>
+                <rect x="614" y="92" width="70" height="228"/>
+                <rect x="698" y="172" width="72" height="148"/>
+                <polygon points="784,320 784,248 818,220 852,248 852,320"/>
+                <rect x="866" y="158" width="72" height="162"/>
+                <rect x="862" y="152" width="80" height="6"/>
+                <rect x="952" y="96" width="68" height="224"/>
+                <rect x="966" y="82" width="40" height="14"/>
+                <polygon points="1034,320 1034,236 1074,204 1114,236 1114,320"/>
+                <rect x="1126" y="176" width="62" height="144"/>
+            </g>
+            <g class="city-window-pulse" fill="#eab308">
+                <rect x="38" y="248" width="12" height="14" rx="1"/>
+                <rect x="62" y="248" width="12" height="14" rx="1"/>
+                <rect x="38" y="274" width="12" height="14" rx="1"/>
+                <rect x="120" y="182" width="10" height="13" rx="1"/>
+                <rect x="138" y="182" width="10" height="13" rx="1"/>
+                <rect x="156" y="206" width="10" height="13" rx="1"/>
+                <rect x="120" y="230" width="10" height="13" rx="1"/>
+                <rect x="288" y="256" width="12" height="14" rx="1"/>
+                <rect x="312" y="256" width="12" height="14" rx="1"/>
+                <rect x="544" y="248" width="12" height="14" rx="1"/>
+                <rect x="568" y="248" width="12" height="14" rx="1"/>
+                <rect x="880" y="174" width="10" height="13" rx="1"/>
+                <rect x="916" y="198" width="10" height="13" rx="1"/>
+                <rect x="1056" y="248" width="12" height="14" rx="1"/>
+                <rect x="1080" y="248" width="12" height="14" rx="1"/>
+                <rect x="1056" y="274" width="12" height="14" rx="1"/>
+            </g>
+            <g fill="rgba(2, 132, 199, 0.25)">
+                <rect x="204" y="118" width="12" height="16" rx="1"/>
+                <rect x="226" y="118" width="12" height="16" rx="1"/>
+                <rect x="204" y="144" width="12" height="16" rx="1"/>
+                <rect x="226" y="170" width="12" height="16" rx="1"/>
+                <rect x="628" y="110" width="12" height="16" rx="1"/>
+                <rect x="652" y="110" width="12" height="16" rx="1"/>
+                <rect x="628" y="138" width="12" height="16" rx="1"/>
+                <rect x="966" y="112" width="12" height="16" rx="1"/>
+                <rect x="990" y="112" width="12" height="16" rx="1"/>
+                <rect x="966" y="140" width="12" height="16" rx="1"/>
+                <rect x="990" y="168" width="12" height="16" rx="1"/>
+                <rect x="1140" y="192" width="10" height="13" rx="1"/>
+                <rect x="1160" y="216" width="10" height="13" rx="1"/>
+            </g>
+        </svg>
+        <svg viewBox="0 0 1200 320">
+            <g fill="rgba(148, 176, 212, 0.32)" stroke="rgba(71, 105, 148, 0.22)" stroke-width="1">
+                <rect x="65" y="130" width="60" height="190"/>
+                <rect x="195" y="75" width="68" height="245"/>
+                <line x1="229" y1="42" x2="229" y2="75" stroke-width="2"/>
+                <rect x="330" y="145" width="65" height="175"/>
+                <rect x="495" y="95" width="70" height="225"/>
+                <rect x="640" y="65" width="72" height="255"/>
+                <line x1="676" y1="32" x2="676" y2="65" stroke-width="2"/>
+                <rect x="795" y="135" width="64" height="185"/>
+                <rect x="945" y="82" width="74" height="238"/>
+                <line x1="982" y1="44" x2="982" y2="82" stroke-width="2"/>
+                <rect x="1090" y="140" width="62" height="180"/>
+            </g>
+            <g fill="rgba(203, 221, 242, 0.85)" stroke="rgba(30, 58, 138, 0.24)" stroke-width="1.5">
+                <polygon points="18,320 18,236 56,204 94,236 94,320"/>
+                <rect x="106" y="168" width="72" height="152"/>
+                <rect x="102" y="162" width="80" height="6"/>
+                <rect x="190" y="102" width="64" height="218"/>
+                <rect x="204" y="88" width="36" height="14"/>
+                <polygon points="266,320 266,246 306,216 346,246 346,320"/>
+                <rect x="360" y="182" width="68" height="138"/>
+                <rect x="442" y="120" width="68" height="200"/>
+                <polygon points="524,320 524,238 562,206 600,238 600,320"/>
+                <rect x="614" y="92" width="70" height="228"/>
+                <rect x="698" y="172" width="72" height="148"/>
+                <polygon points="784,320 784,248 818,220 852,248 852,320"/>
+                <rect x="866" y="158" width="72" height="162"/>
+                <rect x="862" y="152" width="80" height="6"/>
+                <rect x="952" y="96" width="68" height="224"/>
+                <rect x="966" y="82" width="40" height="14"/>
+                <polygon points="1034,320 1034,236 1074,204 1114,236 1114,320"/>
+                <rect x="1126" y="176" width="62" height="144"/>
+            </g>
+            <g class="city-window-pulse" fill="#eab308">
+                <rect x="38" y="248" width="12" height="14" rx="1"/>
+                <rect x="62" y="248" width="12" height="14" rx="1"/>
+                <rect x="38" y="274" width="12" height="14" rx="1"/>
+                <rect x="120" y="182" width="10" height="13" rx="1"/>
+                <rect x="138" y="182" width="10" height="13" rx="1"/>
+                <rect x="156" y="206" width="10" height="13" rx="1"/>
+                <rect x="120" y="230" width="10" height="13" rx="1"/>
+                <rect x="288" y="256" width="12" height="14" rx="1"/>
+                <rect x="312" y="256" width="12" height="14" rx="1"/>
+                <rect x="544" y="248" width="12" height="14" rx="1"/>
+                <rect x="568" y="248" width="12" height="14" rx="1"/>
+                <rect x="880" y="174" width="10" height="13" rx="1"/>
+                <rect x="916" y="198" width="10" height="13" rx="1"/>
+                <rect x="1056" y="248" width="12" height="14" rx="1"/>
+                <rect x="1080" y="248" width="12" height="14" rx="1"/>
+                <rect x="1056" y="274" width="12" height="14" rx="1"/>
+            </g>
+            <g fill="rgba(2, 132, 199, 0.25)">
+                <rect x="204" y="118" width="12" height="16" rx="1"/>
+                <rect x="226" y="118" width="12" height="16" rx="1"/>
+                <rect x="204" y="144" width="12" height="16" rx="1"/>
+                <rect x="226" y="170" width="12" height="16" rx="1"/>
+                <rect x="628" y="110" width="12" height="16" rx="1"/>
+                <rect x="652" y="110" width="12" height="16" rx="1"/>
+                <rect x="628" y="138" width="12" height="16" rx="1"/>
+                <rect x="966" y="112" width="12" height="16" rx="1"/>
+                <rect x="990" y="112" width="12" height="16" rx="1"/>
+                <rect x="966" y="140" width="12" height="16" rx="1"/>
+                <rect x="990" y="168" width="12" height="16" rx="1"/>
+                <rect x="1140" y="192" width="10" height="13" rx="1"/>
+                <rect x="1160" y="216" width="10" height="13" rx="1"/>
+            </g>
+        </svg>
+    </div>
+</div>
+
+<!-- SAĞ ÜST YÜZEN BİLDİRİMLER (TOAST) -->
+<div id="reToastContainer" class="re-toast-container" aria-live="assertive" aria-atomic="true">
+    <div th:if="${success}" id="liveToastSuccess" class="re-toast re-toast-success show" role="alert" data-autohide-ms="5500">
+        <div class="d-flex align-items-start gap-2 p-3">
+            <i class="bi bi-check-circle-fill fs-5 flex-shrink-0 mt-1"></i>
+            <div class="flex-grow-1">
+                <div class="fw-bold small mb-1">Operation Successful</div>
+                <div class="small" th:text="${success}"></div>
+            </div>
+            <button type="button" class="btn-close btn-close-white ms-2 flex-shrink-0" aria-label="Close"
+                    onclick="dismissToast(document.getElementById('liveToastSuccess'))"></button>
+        </div>
+        <div class="re-toast-progress"></div>
+    </div>
+    <div th:if="${error}" id="liveToastError" class="re-toast re-toast-error show" role="alert" data-autohide-ms="8000">
+        <div class="d-flex align-items-start gap-2 p-3">
+            <i class="bi bi-exclamation-triangle-fill fs-5 flex-shrink-0 mt-1"></i>
+            <div class="flex-grow-1">
+                <div class="fw-bold small mb-1">Operation Failed</div>
+                <div class="small" th:text="${error}"></div>
+            </div>
+            <button type="button" class="btn-close btn-close-white ms-2 flex-shrink-0" aria-label="Close"
+                    onclick="dismissToast(document.getElementById('liveToastError'))"></button>
+        </div>
+        <div class="re-toast-progress"></div>
+    </div>
+</div>
+
+<!-- ÜST GRADİENT BAŞLIK VE ÖZET KARTLARI -->
+<header class="hero-header py-3 mb-3 shadow-sm">
+    <div class="container">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="brand-logo-wrap">
+                    <img th:src="@{/logo.png}" src="/logo.png" alt="RealEstate360 Logo"
+                         onerror="this.style.display='none'; this.parentElement.innerHTML='<i class=\'bi bi-buildings-fill text-white fs-4\'></i>';">
+                </div>
+                <div>
+                    <h1 class="h5 fw-bold mb-0">RealEstate360</h1>
+                    <span class="small text-white-50">Real Estate Portfolio, Contract and Operations Management System</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="row row-cols-2 row-cols-md-3 row-cols-lg-5 g-2">
+            <div class="col">
+                <div class="stat-card px-3 py-2 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-white-50">Total Properties</div>
+                        <div class="h4 fw-bold text-white mb-0 text-nowrap" th:text="${stats['total_count'] ?: 0}">0</div>
+                    </div>
+                    <i class="bi bi-building fs-3 text-white-50"></i>
+                </div>
+            </div>
+            <div class="col">
+                <div class="stat-card px-3 py-2 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-white-50">Available</div>
+                        <div class="h4 fw-bold text-info mb-0 text-nowrap" th:text="${stats['available_count'] ?: 0}">0</div>
+                    </div>
+                    <i class="bi bi-key fs-3 text-info opacity-75"></i>
+                </div>
+            </div>
+            <div class="col">
+                <div class="stat-card px-3 py-2 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-white-50">Rented</div>
+                        <div class="h4 fw-bold text-warning mb-0 text-nowrap" th:text="${stats['rented_count'] ?: 0}">0</div>
+                    </div>
+                    <i class="bi bi-file-earmark-check fs-3 text-warning opacity-75"></i>
+                </div>
+            </div>
+            <div class="col">
+                <div class="stat-card px-3 py-2 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-white-50">Maintenance</div>
+                        <div class="h4 fw-bold mb-0 text-nowrap" style="color: #fda4af;"
+                             th:text="${stats['maintenance_count'] != null ? stats['maintenance_count'] : ((stats['total_count'] ?: 0) - (stats['available_count'] ?: 0) - (stats['rented_count'] ?: 0))}">0</div>
+                    </div>
+                    <i class="bi bi-tools fs-3 opacity-75" style="color: #fda4af;"></i>
+                </div>
+            </div>
+            <div class="col">
+                <div class="stat-card px-3 py-2 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-white-50">Average Rent</div>
+                        <div class="h4 fw-bold text-white mb-0 text-nowrap">
+                            <span th:text="${stats['avg_rent'] != null ? #numbers.formatDecimal(stats['avg_rent'], 1, 'COMMA', 0, 'POINT') : '0'}">0</span> ₺
+                        </div>
+                    </div>
+                    <i class="bi bi-cash-coin fs-3 opacity-75" style="color: #86efac;"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</header>
+
+<div class="container pb-5 position-relative" style="z-index: 1;">
+
+    <!-- TEK SATIR SEKMELİ GEZİNME ÇUBUĞU -->
+    <nav class="nav nav-pills nav-strip mb-3">
+        <a class="nav-link" th:classappend="${activeTab == 'properties' or activeTab == 'propertyHistory'} ? 'active' : ''" th:href="@{/(tab='properties')}">
+            <i class="bi bi-house-door me-1"></i>Properties
+        </a>
+        <a class="nav-link" th:classappend="${activeTab == 'structure'} ? 'active' : ''" th:href="@{/(tab='structure', sub='buildings')}">
+            <i class="bi bi-building me-1"></i>Branches &amp; Buildings
+        </a>
+        <a class="nav-link" th:classappend="${activeTab == 'people'} ? 'active' : ''" th:href="@{/(tab='people', sub='owners')}">
+            <i class="bi bi-people me-1"></i>People
+        </a>
+        <a class="nav-link" th:classappend="${activeTab == 'contracts'} ? 'active' : ''" th:href="@{/(tab='contracts')}">
+            <i class="bi bi-file-earmark-text me-1"></i>Rental Contracts
+        </a>
+        <a class="nav-link" th:classappend="${activeTab == 'appointments'} ? 'active' : ''" th:href="@{/(tab='appointments')}">
+            <i class="bi bi-calendar-event me-1"></i>Appointments
+        </a>
+        <a class="nav-link" th:classappend="${activeTab == 'bills'} ? 'active' : ''" th:href="@{/(tab='bills')}">
+            <i class="bi bi-receipt me-1"></i>Dues &amp; Bills
+        </a>
+        <a class="nav-link" th:classappend="${activeTab == 'analytics'} ? 'active' : ''" th:href="@{/(tab='analytics')}">
+            <i class="bi bi-bar-chart-line me-1"></i>Reports &amp; Analytics
+        </a>
+    </nav>
+
+    <!-- ========================================================= -->
+    <!-- SEKME 1: DAİRELER (PORTFÖY YÖNETİMİ)                      -->
+    <!-- ========================================================= -->
+    <div th:if="${activeTab == 'properties'}">
+        <div class="card modern-card mb-3">
+            <div class="card-body py-2 px-3">
+                <form th:action="@{/}" method="get" class="row g-2 align-items-center">
+                    <input type="hidden" name="tab" value="properties">
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <select name="district" class="form-select form-select-sm" title="District">
+                            <option value="">All Districts</option>
+                            <option th:each="d : ${districts}" th:value="${d['district']}"
+                                    th:text="${d['district']}" th:selected="${selectedDistrict == d['district']}"></option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <select name="roomCount" class="form-select form-select-sm" title="Room Count">
+                            <option value="">All Room Counts</option>
+                            <option value="1+1" th:selected="${selectedRoomCount == '1+1'}">1+1</option>
+                            <option value="2+1" th:selected="${selectedRoomCount == '2+1'}">2+1</option>
+                            <option value="3+1" th:selected="${selectedRoomCount == '3+1'}">3+1</option>
+                            <option value="4+1" th:selected="${selectedRoomCount == '4+1'}">4+1</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <select name="status" class="form-select form-select-sm" title="Status">
+                            <option value="">All Statuses</option>
+                            <option value="Available" th:selected="${selectedStatus == 'Available'}">Available</option>
+                            <option value="Rented" th:selected="${selectedStatus == 'Rented'}">Rented</option>
+                            <option value="Maintenance" th:selected="${selectedStatus == 'Maintenance'}">Maintenance</option>
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <div class="input-group input-group-sm">
+                            <input type="number" min="0" name="minRent" th:value="${minRent}" class="form-control" placeholder="Min ₺" title="Minimum Rent">
+                            <input type="number" min="0" name="maxRent" th:value="${maxRent}" class="form-control" placeholder="Max ₺" title="Maximum Rent">
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2">
+                        <input type="number" min="0" name="maxDeposit" th:value="${maxDeposit}" class="form-control form-control-sm" placeholder="Max Deposit ₺" title="Maximum Deposit">
+                    </div>
+                    <div class="col-6 col-md-4 col-lg-2 d-flex gap-1">
+                        <button type="submit" class="btn btn-warning btn-sm fw-semibold flex-grow-1">
+                            <i class="bi bi-funnel-fill me-1"></i>Filter
+                        </button>
+                        <a th:href="@{/(tab='properties')}" class="btn btn-outline-secondary btn-sm" title="Reset Filters">
+                            <i class="bi bi-arrow-counterclockwise"></i>
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card modern-card mb-4">
+            <div class="card-header bg-white border-bottom py-3 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fw-bold fs-6">Property Portfolio</span>
+                    <span class="badge rounded-pill bg-primary-subtle text-primary fw-semibold visible-row-badge" data-unit="records">
+                        <span th:text="${#lists.size(properties)}">0</span> records
+                    </span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="input-group input-group-sm table-search">
+                        <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" class="form-control border-start-0 instant-search-input" placeholder="Search properties...">
+                    </div>
+                    <button type="button" class="btn btn-grad-primary btn-sm px-3 py-2 rounded-3"
+                            onclick="openModal('addPropertyModal')">
+                        <i class="bi bi-plus-lg me-1"></i>Add Property
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0 active-data-table">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th class="sortable-th" data-col="0" data-type="num">ID <i class="bi bi-arrow-down-up ms-1 sort-icon"></i></th>
+                        <th class="sortable-th" data-col="1" data-type="str">Building &amp; District <i class="bi bi-arrow-down-up ms-1 sort-icon"></i></th>
+                        <th>Door / Floor</th>
+                        <th class="sortable-th" data-col="3" data-type="num">Rooms / m² <i class="bi bi-arrow-down-up ms-1 sort-icon"></i></th>
+                        <th class="sortable-th" data-col="4" data-type="str">Property Owner <i class="bi bi-arrow-down-up ms-1 sort-icon"></i></th>
+                        <th>Status</th>
+                        <th class="sortable-th" data-col="6" data-type="num">Rent, Deposit &amp; Status <i class="bi bi-arrow-down-up ms-1 sort-icon"></i></th>
+                        <th class="text-center">Delete</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(properties)}" data-empty-row="1">
+                        <td colspan="8" class="text-center text-muted py-4">No records found.</td>
+                    </tr>
+                    <tr th:each="p : ${properties}" class="searchable-row">
+                        <td class="fw-bold text-secondary text-nowrap" th:attr="data-sort=${p['property_id']}" th:text="'#' + ${p['property_id']}"></td>
+                        <td th:attr="data-sort=${p['building_name']}">
+                            <div class="fw-semibold" th:text="${p['building_name']}"></div>
+                            <span class="badge bg-light text-dark border small" th:text="${p['district']}"></span>
+                            <a class="d-block small fw-semibold mt-1 text-decoration-none"
+                               th:href="@{/properties/history(propertyId=${p['property_id']})}"
+                               th:attr="aria-label=${'View history for property ' + p['property_id']}">
+                                <i class="bi bi-clock-history me-1"></i>View History
+                            </a>
+                        </td>
+                        <td class="small text-nowrap" th:text="'No. ' + ${p['door_number']} + ' • Floor ' + ${p['floor_number']}"></td>
+                        <td class="text-nowrap" th:attr="data-sort=${p['square_meters']}">
+                            <span class="fw-semibold" th:text="${p['room_count']}"></span>
+                            <span class="text-muted small" th:text="' (' + ${p['square_meters']} + ' m²)'"></span>
+                        </td>
+                        <td class="small fw-medium" th:attr="data-sort=${p['owner_name']}" th:text="${p['owner_name']}"></td>
+                        <td>
+                            <span class="badge rounded-pill px-3 py-2 text-nowrap"
+                                  th:classappend="${p['status'] == 'Available'} ? 'bg-success-subtle text-success border border-success-subtle' : (${p['status'] == 'Rented'} ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle')"
+                                  th:text="${p['status'] == 'Available' ? 'Available' : (p['status'] == 'Rented' ? 'Rented' : (p['status'] == 'Maintenance' ? 'Maintenance' : (p['status'] ?: '—')))}"></span>
+                        </td>
+                        <td th:attr="data-sort=${p['monthly_rent']}">
+                            <form th:action="@{/properties/update}" method="post" class="row-edit row-edit-properties">
+                                <input type="hidden" name="propertyId" th:value="${p['property_id']}">
+                                <input type="number" step="0.01" min="0.01" name="monthlyRent" th:value="${p['monthly_rent']}"
+                                       class="form-control form-control-sm" title="Monthly Rent" required aria-label="Monthly Rent">
+                                <input type="number" step="0.01" min="0" name="depositAmount" th:value="${p['deposit_amount']}"
+                                       class="form-control form-control-sm" title="Deposit" required aria-label="Deposit">
+                                <select name="status" class="form-select form-select-sm" aria-label="Status">
+                                    <option th:if="${p['status'] != 'Rented'}" value="Available" th:selected="${p['status'] == 'Available'}">Available</option>
+                                    <option th:if="${p['status'] == 'Rented'}" value="Rented" selected>Rented</option>
+                                    <option th:if="${p['status'] != 'Rented'}" value="Maintenance" th:selected="${p['status'] == 'Maintenance'}">Maintenance</option>
+                                </select>
+                                <button type="submit" class="btn btn-outline-primary btn-sm" title="Save Changes"><i class="bi bi-check2"></i></button>
+                            </form>
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                    onclick="openDeleteModal(this)"
+                                    data-param="propertyId"
+                                    th:attr="data-action=@{/properties/delete}, data-id=${p['property_id']}, data-label=${(p['building_name'] ?: '') + ' No. ' + (p['door_number'] ?: '')}"
+                                    data-note="Deletion is blocked if a rental contract exists; otherwise, related appointments and bills will also be deleted."
+                                    title="Delete Record">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- PROPERTY HISTORY: read-only detail of one property -->
+    <section th:if="${activeTab == 'propertyHistory'}" aria-labelledby="propertyHistoryTitle">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+            <h2 id="propertyHistoryTitle" class="h5 fw-bold mb-0"><i class="bi bi-clock-history text-primary me-2"></i>Property History</h2>
+            <a th:href="@{/(tab='properties')}" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-arrow-left me-1"></i>Back to Properties
+            </a>
+        </div>
+        <div th:if="${historyError != null}" class="alert alert-warning" role="alert" th:text="${historyError}"></div>
+        <div th:if="${historyProperty != null}">
+            <div class="card modern-card mb-3">
+                <div class="card-body p-3 p-lg-4">
+                    <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+                        <div>
+                            <h3 class="h5 fw-bold mb-1" th:text="${historyProperty['building_name'] + ' — Unit ' + historyProperty['door_number']}"></h3>
+                            <div class="text-muted small" th:text="${historyProperty['address']}"></div>
+                            <div class="text-muted small" th:text="${historyProperty['district'] + ' / ' + historyProperty['city']}"></div>
+                        </div>
+                        <div class="d-flex gap-2 align-items-center">
+                            <span class="badge bg-light text-secondary border" th:text="${'Property #' + historyProperty['property_id']}"></span>
+                            <span class="badge rounded-pill px-3 py-2 text-nowrap"
+                                  th:classappend="${historyProperty['status'] == 'Available'} ? 'bg-success-subtle text-success border border-success-subtle' : (${historyProperty['status'] == 'Rented'} ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle')"
+                                  th:text="${historyProperty['status']}"></span>
+                        </div>
+                    </div>
+                    <dl class="row g-3 mb-0">
+                        <div class="col-6 col-lg-3">
+                            <dt class="text-muted small fw-normal">Property Owner</dt>
+                            <dd class="fw-semibold mb-0" th:text="${historyProperty['owner_name']}"></dd>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <dt class="text-muted small fw-normal">Floor / Rooms / Area</dt>
+                            <dd class="fw-semibold mb-0" th:text="${historyProperty['floor_number'] + ' / ' + historyProperty['room_count'] + ' / ' + historyProperty['square_meters'] + ' m²'}"></dd>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <dt class="text-muted small fw-normal">Listed Monthly Rent</dt>
+                            <dd class="fw-semibold mb-0" th:text="${#numbers.formatDecimal(historyProperty['monthly_rent'], 1, 'COMMA', 2, 'POINT') + ' ₺'}"></dd>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <dt class="text-muted small fw-normal">Listed Deposit</dt>
+                            <dd class="fw-semibold mb-0" th:text="${#numbers.formatDecimal(historyProperty['deposit_amount'], 1, 'COMMA', 2, 'POINT') + ' ₺'}"></dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-md-6 col-xl-3">
+                    <div class="card modern-card h-100">
+                        <div class="card-body p-3">
+                            <div class="text-muted small mb-1">Active Contract Tenant</div>
+                            <div class="fw-bold fs-5" th:if="${historyCurrentContract == null}">No active contract</div>
+                            <div th:if="${historyCurrentContract != null}">
+                                <div class="fw-bold fs-5 text-success" th:text="${historyCurrentContract['tenant_name']}"></div>
+                                <div class="small text-muted" th:text="${'Contract #' + historyCurrentContract['contract_id']}"></div>
+                                <div th:if="${historyCurrentContract['past_end']}" class="small fw-semibold text-danger">End date passed — review contract status.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="card modern-card h-100">
+                        <div class="card-body p-3">
+                            <div class="text-muted small mb-1">Paid Bills</div>
+                            <div class="fw-bold fs-5 text-success" th:text="${#numbers.formatDecimal(historyBillStats['paid_sum'], 1, 'COMMA', 2, 'POINT') + ' ₺'}"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="card modern-card h-100">
+                        <div class="card-body p-3">
+                            <div class="text-muted small mb-1">Unpaid Bills</div>
+                            <div class="fw-bold fs-5 text-danger" th:text="${#numbers.formatDecimal(historyBillStats['unpaid_sum'], 1, 'COMMA', 2, 'POINT') + ' ₺'}"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="card modern-card h-100">
+                        <div class="card-body p-3">
+                            <div class="text-muted small mb-1">Overdue Amount (included in unpaid)</div>
+                            <div class="fw-bold fs-5 text-danger" th:text="${#numbers.formatDecimal(historyBillStats['overdue_sum'], 1, 'COMMA', 2, 'POINT') + ' ₺'}"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card modern-card mb-4">
+                <div class="card-header bg-white border-bottom py-3 px-3 d-flex justify-content-between align-items-center">
+                    <h3 class="h6 fw-bold mb-0"><i class="bi bi-file-earmark-text text-primary me-2"></i>Rental Contract History</h3>
+                    <span class="badge bg-primary-subtle text-primary" th:text="${#lists.size(historyContracts) + (#lists.size(historyContracts) == 1 ? ' contract' : ' contracts')}"></span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light small text-uppercase text-muted">
+                        <tr><th>ID</th><th>Tenant</th><th>Agent</th><th>Contract Period</th><th>Monthly Rent</th><th>Deposit</th><th>Status</th></tr>
+                        </thead>
+                        <tbody>
+                        <tr th:if="${#lists.isEmpty(historyContracts)}"><td colspan="7" class="text-center text-muted py-4">No rental contracts for this property.</td></tr>
+                        <tr th:each="c : ${historyContracts}">
+                            <td class="fw-bold text-secondary text-nowrap" th:text="${'#' + c['contract_id']}"></td>
+                            <td class="fw-semibold" th:text="${c['tenant_name']}"></td>
+                            <td th:text="${c['agent_name']}"></td>
+                            <td class="text-nowrap"><span th:text="${c['start_date']}"></span> <i class="bi bi-arrow-right text-muted mx-1"></i> <span th:text="${c['end_date']}"></span></td>
+                            <td class="text-nowrap" th:text="${#numbers.formatDecimal(c['monthly_rent_amount'], 1, 'COMMA', 2, 'POINT') + ' ₺'}"></td>
+                            <td class="text-nowrap" th:text="${#numbers.formatDecimal(c['deposit_paid'], 1, 'COMMA', 2, 'POINT') + ' ₺'}"></td>
+                            <td>
+                                <span class="badge rounded-pill px-3 py-2"
+                                      th:classappend="${c['status'] == 'Active'} ? 'bg-success-subtle text-success' : (${c['status'] == 'Terminated'} ? 'bg-danger-subtle text-danger' : 'bg-secondary-subtle text-secondary')"
+                                      th:text="${c['status']}"></span>
+                                <div th:if="${c['past_end']}" class="small text-danger mt-1">End date passed</div>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card modern-card mb-4">
+                <div class="card-header bg-white border-bottom py-3 px-3 d-flex justify-content-between align-items-center">
+                    <h3 class="h6 fw-bold mb-0"><i class="bi bi-calendar-event text-primary me-2"></i>Viewing Appointment History</h3>
+                    <span class="badge bg-primary-subtle text-primary" th:text="${#lists.size(historyAppointments) + (#lists.size(historyAppointments) == 1 ? ' appointment' : ' appointments')}"></span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light small text-uppercase text-muted">
+                        <tr><th>ID</th><th>Date &amp; Time</th><th>Prospective Tenant</th><th>Agent</th><th>Status</th><th>Notes</th></tr>
+                        </thead>
+                        <tbody>
+                        <tr th:if="${#lists.isEmpty(historyAppointments)}"><td colspan="6" class="text-center text-muted py-4">No viewing appointments for this property.</td></tr>
+                        <tr th:each="a : ${historyAppointments}">
+                            <td class="fw-bold text-secondary text-nowrap" th:text="${'#' + a['appointment_id']}"></td>
+                            <td class="text-nowrap" th:text="${a['formatted_dt']}"></td>
+                            <td class="fw-semibold" th:text="${a['tenant_name']}"></td>
+                            <td th:text="${a['agent_name']}"></td>
+                            <td><span class="badge rounded-pill px-3 py-2"
+                                      th:classappend="${a['status'] == 'Completed'} ? 'bg-success-subtle text-success' : (${a['status'] == 'Cancelled'} ? 'bg-danger-subtle text-danger' : 'bg-info-subtle text-info-emphasis')"
+                                      th:text="${a['status']}"></span></td>
+                            <td class="small text-break" th:text="${a['notes'] ?: '—'}"></td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card modern-card mb-4">
+                <div class="card-header bg-white border-bottom py-3 px-3 d-flex justify-content-between align-items-center">
+                    <h3 class="h6 fw-bold mb-0"><i class="bi bi-receipt text-primary me-2"></i>Dues &amp; Bill Payment History</h3>
+                    <span class="badge bg-primary-subtle text-primary" th:text="${historyBillStats['total_bills'] + (historyBillStats['total_bills'] == 1 ? ' bill' : ' bills')}"></span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light small text-uppercase text-muted">
+                        <tr><th>ID</th><th>Bill Type</th><th>Due Date</th><th>Amount</th><th>Payment Status</th></tr>
+                        </thead>
+                        <tbody>
+                        <tr th:if="${#lists.isEmpty(historyBills)}"><td colspan="5" class="text-center text-muted py-4">No bills for this property.</td></tr>
+                        <tr th:each="b : ${historyBills}">
+                            <td class="fw-bold text-secondary text-nowrap" th:text="${'#' + b['bill_id']}"></td>
+                            <td th:text="${b['bill_type'] == 'Gas' ? 'Natural Gas' : b['bill_type']}"></td>
+                            <td class="text-nowrap" th:text="${b['due_date']}"></td>
+                            <td class="fw-semibold text-nowrap" th:text="${#numbers.formatDecimal(b['amount'], 1, 'COMMA', 2, 'POINT') + ' ₺'}"></td>
+                            <td>
+                                <span class="badge rounded-pill px-3 py-2"
+                                      th:classappend="${b['payment_status'] == 'Paid'} ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'"
+                                      th:text="${b['payment_status']}"></span>
+                                <span th:if="${b['overdue']}" class="small text-danger ms-2">Overdue</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- SEKME 2: ŞUBE & BİNALAR                                   -->
+    <!-- ========================================================= -->
+    <div th:if="${activeTab == 'structure'}">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <ul class="nav nav-pills sub-pills gap-2">
+                <li class="nav-item">
+                    <a class="nav-link" th:classappend="${activeSub == 'buildings'} ? 'active' : ''"
+                       th:href="@{/(tab='structure', sub='buildings')}">
+                        <i class="bi bi-building me-1"></i>Buildings (<span th:text="${#lists.size(buildingsFull)}">0</span>)
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:classappend="${activeSub == 'branches'} ? 'active' : ''"
+                       th:href="@{/(tab='structure', sub='branches')}">
+                        <i class="bi bi-shop me-1"></i>Branches (<span th:text="${#lists.size(branches)}">0</span>)
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:classappend="${activeSub == 'managers'} ? 'active' : ''"
+                       th:href="@{/(tab='structure', sub='managers')}">
+                        <i class="bi bi-person-badge me-1"></i>Building Managers (<span th:text="${#lists.size(managers)}">0</span>)
+                    </a>
+                </li>
+            </ul>
+
+            <div class="d-flex gap-2">
+                <div class="input-group input-group-sm table-search">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" class="form-control border-start-0 instant-search-input" placeholder="Search table...">
+                </div>
+                <button th:if="${activeSub == 'buildings'}" type="button" class="btn btn-grad-primary btn-sm px-3"
+                        onclick="openModal('addBuildingModal')">
+                    <i class="bi bi-plus-lg me-1"></i>Add Building
+                </button>
+                <button th:if="${activeSub == 'branches'}" type="button" class="btn btn-grad-primary btn-sm px-3"
+                        onclick="openModal('addBranchModal')">
+                    <i class="bi bi-plus-lg me-1"></i>Add Branch
+                </button>
+                <button th:if="${activeSub == 'managers'}" type="button" class="btn btn-grad-primary btn-sm px-3"
+                        onclick="openModal('addManagerModal')">
+                    <i class="bi bi-plus-lg me-1"></i>Add Manager
+                </button>
+            </div>
+        </div>
+
+        <div th:if="${activeSub == 'buildings'}" class="card modern-card mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Registered Buildings</span>
+                <span class="badge bg-primary-subtle text-primary visible-row-badge" data-unit="records">
+                    <span th:text="${#lists.size(buildingsFull)}">0</span> records
+                </span>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0 active-data-table">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>ID</th>
+                        <th>Building Name &amp; Address</th>
+                        <th>District / City</th>
+                        <th>Branch</th>
+                        <th>Floor</th>
+                        <th>Manager &amp; Dues</th>
+                        <th class="text-center">Delete</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(buildingsFull)}" data-empty-row="1">
+                        <td colspan="7" class="text-center text-muted py-4">No buildings registered yet.</td>
+                    </tr>
+                    <tr th:each="b : ${buildingsFull}" class="searchable-row">
+                        <td class="fw-bold text-secondary text-nowrap" th:text="'#' + ${b['building_id']}"></td>
+                        <td>
+                            <div class="fw-semibold" th:text="${b['building_name']}"></div>
+                            <div class="small text-muted" th:text="${b['address']}"></div>
+                        </td>
+                        <td class="small text-nowrap" th:text="${b['district']} + ' / ' + ${b['city']}"></td>
+                        <td><span class="badge bg-info-subtle text-info-emphasis text-nowrap" th:text="${b['branch_name']}"></span></td>
+                        <td class="small text-nowrap" th:text="${b['total_floors']} + ' floors'"></td>
+                        <td>
+                            <form th:action="@{/buildings/update}" method="post" class="row-edit row-edit-buildings">
+                                <input type="hidden" name="buildingId" th:value="${b['building_id']}">
+                                <select name="managerId" class="form-select form-select-sm" aria-label="Building Manager">
+                                    <option value="">No Manager</option>
+                                    <option th:each="m : ${managers}" th:value="${m['manager_id']}"
+                                            th:text="${m['first_name'] + ' ' + m['last_name']}"
+                                            th:selected="${b['manager_id'] != null and b['manager_id'] == m['manager_id']}"></option>
+                                </select>
+                                <input type="number" step="0.01" min="0" name="monthlyDuesAmount" th:value="${b['monthly_dues_amount']}"
+                                       class="form-control form-control-sm" title="Monthly Dues" required aria-label="Monthly Dues">
+                                <button type="submit" class="btn btn-outline-primary btn-sm" title="Save Changes"><i class="bi bi-check2"></i></button>
+                            </form>
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                    onclick="openDeleteModal(this)"
+                                    data-param="buildingId"
+                                    th:attr="data-action=@{/buildings/delete}, data-id=${b['building_id']}, data-label=${b['building_name']}"
+                                    data-note="Deletion is blocked if any property has a contract. Otherwise, related properties, appointments and bills will also be deleted."
+                                    title="Delete Record">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div th:if="${activeSub == 'branches'}" class="card modern-card mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Company Branches</span>
+                <span class="badge bg-primary-subtle text-primary visible-row-badge" data-unit="records">
+                    <span th:text="${#lists.size(branches)}">0</span> records
+                </span>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0 active-data-table">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>ID</th>
+                        <th>Location &amp; Address</th>
+                        <th>Branch Name, Phone &amp; Email</th>
+                        <th class="text-center">Delete</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(branches)}" data-empty-row="1">
+                        <td colspan="4" class="text-center text-muted py-4">No branches registered yet.</td>
+                    </tr>
+                    <tr th:each="br : ${branches}" class="searchable-row">
+                        <td class="fw-bold text-secondary text-nowrap" th:text="'#' + ${br['branch_id']}"></td>
+                        <td>
+                            <div class="fw-semibold" th:text="${br['district']} + ' / ' + ${br['city']}"></div>
+                            <div class="small text-muted" th:text="${br['address']}"></div>
+                        </td>
+                        <td>
+                            <form th:action="@{/branches/update}" method="post" class="row-edit row-edit-branches">
+                                <input type="hidden" name="branchId" th:value="${br['branch_id']}">
+                                <input type="text" name="branchName" th:value="${br['branch_name']}" class="form-control form-control-sm" required aria-label="Branch Name">
+                                <input type="text" name="phoneNumber" th:value="${br['phone_number']}" class="form-control form-control-sm" required aria-label="Phone Number">
+                                <input type="email" name="email" th:value="${br['email']}" class="form-control form-control-sm" required aria-label="Email">
+                                <button type="submit" class="btn btn-outline-primary btn-sm" title="Save Changes"><i class="bi bi-check2"></i></button>
+                            </form>
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                    onclick="openDeleteModal(this)"
+                                    data-param="branchId"
+                                    th:attr="data-action=@{/branches/delete}, data-id=${br['branch_id']}, data-label=${br['branch_name']}"
+                                    data-note="Deletion is blocked if any agents or buildings are assigned to this branch."
+                                    title="Delete Record">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div th:if="${activeSub == 'managers'}" class="card modern-card mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Building Managers</span>
+                <span class="badge bg-primary-subtle text-primary visible-row-badge" data-unit="records">
+                    <span th:text="${#lists.size(managers)}">0</span> records
+                </span>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0 active-data-table">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>ID</th>
+                        <th>Full Name</th>
+                        <th>Phone, Email &amp; Notes</th>
+                        <th class="text-center">Delete</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(managers)}" data-empty-row="1">
+                        <td colspan="4" class="text-center text-muted py-4">No building managers registered yet.</td>
+                    </tr>
+                    <tr th:each="m : ${managers}" class="searchable-row">
+                        <td class="fw-bold text-secondary text-nowrap" th:text="'#' + ${m['manager_id']}"></td>
+                        <td class="fw-semibold" th:text="${m['first_name'] + ' ' + m['last_name']}"></td>
+                        <td>
+                            <form th:action="@{/managers/update}" method="post" class="row-edit row-edit-managers">
+                                <input type="hidden" name="managerId" th:value="${m['manager_id']}">
+                                <input type="text" name="phoneNumber" th:value="${m['phone_number']}" class="form-control form-control-sm" required aria-label="Phone Number">
+                                <input type="email" name="email" th:value="${m['email']}" class="form-control form-control-sm" placeholder="Email" aria-label="Email">
+                                <textarea name="notes" th:text="${m['notes']}" class="form-control form-control-sm" rows="2" placeholder="Notes" aria-label="Notes"></textarea>
+                                <button type="submit" class="btn btn-outline-primary btn-sm" title="Save Changes"><i class="bi bi-check2"></i></button>
+                            </form>
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                    onclick="openDeleteModal(this)"
+                                    data-param="managerId"
+                                    th:attr="data-action=@{/managers/delete}, data-id=${m['manager_id']}, data-label=${(m['first_name'] ?: '') + ' ' + (m['last_name'] ?: '')}"
+                                    data-note="Deleting this manager removes their assignment from related buildings."
+                                    title="Delete Record">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SEKME 3: KİŞİLER                                          -->
+    <!-- ========================================================= -->
+    <div th:if="${activeTab == 'people'}">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <ul class="nav nav-pills sub-pills gap-2">
+                <li class="nav-item">
+                    <a class="nav-link" th:classappend="${activeSub == 'owners'} ? 'active' : ''"
+                       th:href="@{/(tab='people', sub='owners')}">
+                        <i class="bi bi-person-check me-1"></i>Property Owners (<span th:text="${#lists.size(ownersFull)}">0</span>)
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:classappend="${activeSub == 'tenants'} ? 'active' : ''"
+                       th:href="@{/(tab='people', sub='tenants')}">
+                        <i class="bi bi-person-hearts me-1"></i>Tenants (<span th:text="${#lists.size(tenants)}">0</span>)
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" th:classappend="${activeSub == 'agents'} ? 'active' : ''"
+                       th:href="@{/(tab='people', sub='agents')}">
+                        <i class="bi bi-briefcase me-1"></i>Agents (<span th:text="${#lists.size(agents)}">0</span>)
+                    </a>
+                </li>
+            </ul>
+
+            <div class="d-flex gap-2">
+                <div class="input-group input-group-sm table-search">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" class="form-control border-start-0 instant-search-input" placeholder="Search people...">
+                </div>
+                <button th:if="${activeSub == 'owners'}" type="button" class="btn btn-grad-primary btn-sm px-3"
+                        onclick="openModal('addOwnerModal')">
+                    <i class="bi bi-plus-lg me-1"></i>Add Property Owner
+                </button>
+                <button th:if="${activeSub == 'tenants'}" type="button" class="btn btn-grad-primary btn-sm px-3"
+                        onclick="openModal('addTenantModal')">
+                    <i class="bi bi-plus-lg me-1"></i>Add Tenant
+                </button>
+                <button th:if="${activeSub == 'agents'}" type="button" class="btn btn-grad-primary btn-sm px-3"
+                        onclick="openModal('addAgentModal')">
+                    <i class="bi bi-plus-lg me-1"></i>Add Agent
+                </button>
+            </div>
+        </div>
+
+        <div th:if="${activeSub == 'owners'}" class="card modern-card mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Property Owners</span>
+                <span class="badge bg-primary-subtle text-primary visible-row-badge" data-unit="records">
+                    <span th:text="${#lists.size(ownersFull)}">0</span> records
+                </span>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0 active-data-table">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>ID</th>
+                        <th>Full Name &amp; National ID</th>
+                        <th>Phone, Email &amp; Address</th>
+                        <th class="text-center">Delete</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(ownersFull)}" data-empty-row="1">
+                        <td colspan="4" class="text-center text-muted py-4">No property owners registered yet.</td>
+                    </tr>
+                    <tr th:each="o : ${ownersFull}" class="searchable-row">
+                        <td class="fw-bold text-secondary text-nowrap" th:text="'#' + ${o['owner_id']}"></td>
+                        <td>
+                            <div class="fw-semibold" th:text="${o['first_name'] + ' ' + o['last_name']}"></div>
+                            <span class="badge bg-light text-dark border small" th:text="'ID: ' + ${o['national_id']}"></span>
+                        </td>
+                        <td>
+                            <form th:action="@{/owners/update}" method="post" class="row-edit row-edit-owners">
+                                <input type="hidden" name="ownerId" th:value="${o['owner_id']}">
+                                <input type="text" name="phoneNumber" th:value="${o['phone_number']}" class="form-control form-control-sm" required aria-label="Phone Number">
+                                <input type="email" name="email" th:value="${o['email']}" class="form-control form-control-sm" placeholder="Email" aria-label="Email">
+                                <input type="text" name="address" th:value="${o['address']}" class="form-control form-control-sm" placeholder="Address" aria-label="Address">
+                                <button type="submit" class="btn btn-outline-primary btn-sm" title="Save Changes"><i class="bi bi-check2"></i></button>
+                            </form>
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                    onclick="openDeleteModal(this)"
+                                    data-param="ownerId"
+                                    th:attr="data-action=@{/owners/delete}, data-id=${o['owner_id']}, data-label=${(o['first_name'] ?: '') + ' ' + (o['last_name'] ?: '')}"
+                                    data-note="Deletion is blocked if this owner has properties or rental contracts."
+                                    title="Delete Record">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div th:if="${activeSub == 'tenants'}" class="card modern-card mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Tenants</span>
+                <span class="badge bg-primary-subtle text-primary visible-row-badge" data-unit="records">
+                    <span th:text="${#lists.size(tenants)}">0</span> records
+                </span>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0 active-data-table">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>ID</th>
+                        <th>Full Name &amp; National ID</th>
+                        <th>Email</th>
+                        <th>Phone, Preferred District &amp; Max Budget</th>
+                        <th class="text-center">Delete</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(tenants)}" data-empty-row="1">
+                        <td colspan="5" class="text-center text-muted py-4">No tenants registered yet.</td>
+                    </tr>
+                    <tr th:each="t : ${tenants}" class="searchable-row">
+                        <td class="fw-bold text-secondary text-nowrap" th:text="'#' + ${t['tenant_id']}"></td>
+                        <td>
+                            <div class="fw-semibold" th:text="${t['first_name'] + ' ' + t['last_name']}"></div>
+                            <span class="badge bg-light text-dark border small" th:text="'ID: ' + ${t['national_id']}"></span>
+                        </td>
+                        <td class="small text-muted" th:text="${t['email'] != null ? t['email'] : '—'}"></td>
+                        <td>
+                            <form th:action="@{/tenants/update}" method="post" class="row-edit row-edit-tenants">
+                                <input type="hidden" name="tenantId" th:value="${t['tenant_id']}">
+                                <input type="text" name="phoneNumber" th:value="${t['phone_number']}" class="form-control form-control-sm" required aria-label="Phone Number">
+                                <input type="text" name="preferredDistrict" th:value="${t['preferred_district']}" class="form-control form-control-sm" placeholder="Preferred District" aria-label="Preferred District">
+                                <input type="number" step="0.01" min="0.01" name="maxBudget" th:value="${t['max_budget']}" class="form-control form-control-sm" placeholder="Max Budget" aria-label="Max Budget">
+                                <button type="submit" class="btn btn-outline-primary btn-sm" title="Save Changes"><i class="bi bi-check2"></i></button>
+                            </form>
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                    onclick="openDeleteModal(this)"
+                                    data-param="tenantId"
+                                    th:attr="data-action=@{/tenants/delete}, data-id=${t['tenant_id']}, data-label=${(t['first_name'] ?: '') + ' ' + (t['last_name'] ?: '')}"
+                                    data-note="Tenants with active or past contracts cannot be deleted. Otherwise, their appointments will also be deleted."
+                                    title="Delete Record">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div th:if="${activeSub == 'agents'}" class="card modern-card mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <span class="fw-bold">Real Estate Agents</span>
+                <span class="badge bg-primary-subtle text-primary visible-row-badge" data-unit="records">
+                    <span th:text="${#lists.size(agents)}">0</span> records
+                </span>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0 active-data-table">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>ID</th>
+                        <th>Agent &amp; Email</th>
+                        <th>Hire Date</th>
+                        <th>Branch, Role &amp; Phone</th>
+                        <th class="text-center">Delete</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(agents)}" data-empty-row="1">
+                        <td colspan="5" class="text-center text-muted py-4">No agents registered yet.</td>
+                    </tr>
+                    <tr th:each="a : ${agents}" class="searchable-row">
+                        <td class="fw-bold text-secondary text-nowrap" th:text="'#' + ${a['agent_id']}"></td>
+                        <td>
+                            <div class="fw-semibold" th:text="${a['first_name'] + ' ' + a['last_name']}"></div>
+                            <div class="small text-muted" th:text="${a['email']}"></div>
+                        </td>
+                        <td class="small text-nowrap" th:text="${a['hire_date']}"></td>
+                        <td>
+                            <form th:action="@{/agents/update}" method="post" class="row-edit row-edit-agents">
+                                <input type="hidden" name="agentId" th:value="${a['agent_id']}">
+                                <select name="branchId" class="form-select form-select-sm" aria-label="Branch">
+                                    <option th:each="br : ${branches}" th:value="${br['branch_id']}"
+                                            th:text="${br['branch_name']}" th:selected="${a['branch_id'] == br['branch_id']}"></option>
+                                </select>
+                                <select name="role" class="form-select form-select-sm" aria-label="Role">
+                                    <option value="Manager" th:selected="${a['role'] == 'Manager'}">Manager</option>
+                                    <option value="Agent" th:selected="${a['role'] == 'Agent'}">Agent</option>
+                                    <option value="Consultant" th:selected="${a['role'] == 'Consultant'}">Consultant</option>
+                                </select>
+                                <input type="text" name="phoneNumber" th:value="${a['phone_number']}" class="form-control form-control-sm" required aria-label="Phone Number">
+                                <button type="submit" class="btn btn-outline-primary btn-sm" title="Save Changes"><i class="bi bi-check2"></i></button>
+                            </form>
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                    onclick="openDeleteModal(this)"
+                                    data-param="agentId"
+                                    th:attr="data-action=@{/agents/delete}, data-id=${a['agent_id']}, data-label=${(a['first_name'] ?: '') + ' ' + (a['last_name'] ?: '')}"
+                                    data-note="Deletion is blocked if a rental contract exists. Otherwise, related appointments will also be deleted."
+                                    title="Delete Record">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SEKME 4: KİRA SÖZLEŞMELERİ                                -->
+    <!-- ========================================================= -->
+    <div th:if="${activeTab == 'contracts'}">
+        <div class="card modern-card mb-4">
+            <div class="card-header bg-white border-bottom py-3 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fw-bold fs-6">Rental Contracts</span>
+                    <span class="badge rounded-pill bg-primary-subtle text-primary fw-semibold visible-row-badge" data-unit="contracts">
+                        <span th:text="${#lists.size(contracts)}">0</span> contracts
+                    </span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="input-group input-group-sm table-search">
+                        <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" class="form-control border-start-0 instant-search-input" placeholder="Search contracts..." aria-label="Search contracts, tenants or buildings" title="Search contracts, tenants or buildings">
+                    </div>
+                    <button type="button" class="btn btn-grad-primary btn-sm px-3 py-2 rounded-3"
+                            onclick="openModal('addContractModal')">
+                        <i class="bi bi-file-earmark-plus me-1"></i>Create Contract
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0 active-data-table">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>ID</th>
+                        <th>Property &amp; District</th>
+                        <th>Tenant</th>
+                        <th>Agent</th>
+                        <th>Contract Period</th>
+                        <th>Rent / Deposit</th>
+                        <th>Status</th>
+                        <th>Update Status</th>
+                        <th class="text-center">Delete</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(contracts)}" data-empty-row="1">
+                        <td colspan="9" class="text-center text-muted py-4">No rental contracts registered yet.</td>
+                    </tr>
+                    <tr th:each="c : ${contracts}" class="searchable-row">
+                        <td class="fw-bold text-secondary text-nowrap" th:text="'#' + ${c['contract_id']}"></td>
+                        <td>
+                            <div class="fw-semibold" th:text="${c['building_name']} + ' No. ' + ${c['door_number']}"></div>
+                            <span class="badge bg-light text-dark border small" th:text="${c['district']}"></span>
+                        </td>
+                        <td class="fw-medium" th:text="${c['tenant_name']}"></td>
+                        <td class="small text-muted" th:text="${c['agent_name']}"></td>
+                        <td class="small text-nowrap">
+                            <span th:text="${c['start_date']}"></span> <i class="bi bi-arrow-right text-muted mx-1"></i> <span th:text="${c['end_date']}"></span>
+                        </td>
+                        <td class="text-nowrap">
+                            <div class="fw-bold text-primary">
+                                <span th:text="${c['monthly_rent'] != null ? #numbers.formatDecimal(c['monthly_rent'], 1, 'COMMA', 0, 'POINT') : '0'}"></span> ₺
+                            </div>
+                            <div class="small text-muted">
+                                Deposit: <span th:text="${c['deposit_amount'] != null ? #numbers.formatDecimal(c['deposit_amount'], 1, 'COMMA', 0, 'POINT') : '0'}"></span> ₺
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge rounded-pill px-3 py-2 text-nowrap"
+                                  th:classappend="${c['status'] == 'Active'} ? 'bg-success-subtle text-success border border-success-subtle' : (${c['status'] == 'Expired'} ? 'bg-secondary-subtle text-secondary border border-secondary-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle')"
+                                  th:text="${c['status'] == 'Active' ? 'Active' : (c['status'] == 'Expired' ? 'Expired' : (c['status'] == 'Terminated' ? 'Terminated' : (c['status'] ?: '—')))}"></span>
+                            <div th:if="${c['past_end']}" class="small text-danger mt-1">End date passed</div>
+                        </td>
+                        <td>
+                            <form th:action="@{/contracts/update}" method="post" class="row-edit row-edit-contracts">
+                                <input type="hidden" name="contractId" th:value="${c['contract_id']}">
+                                <select name="status" class="form-select form-select-sm" aria-label="Status">
+                                    <option value="Active" th:selected="${c['status'] == 'Active'}">Active</option>
+                                    <option value="Expired" th:selected="${c['status'] == 'Expired'}">Expired</option>
+                                    <option value="Terminated" th:selected="${c['status'] == 'Terminated'}">Terminated</option>
+                                </select>
+                                <button type="submit" class="btn btn-outline-primary btn-sm" title="Update Status">
+                                    <i class="bi bi-check2"></i>
+                                </button>
+                            </form>
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                    onclick="openDeleteModal(this)"
+                                    data-param="contractId"
+                                    th:attr="data-action=@{/contracts/delete}, data-id=${c['contract_id']}, data-label=${'Contract (' + (c['building_name'] ?: '') + ' No. ' + (c['door_number'] ?: '') + ')'}"
+                                    data-note="Deleting an active contract automatically makes the property available."
+                                    title="Delete Record">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SEKME 5: RANDEVULAR                                       -->
+    <!-- ========================================================= -->
+    <div th:if="${activeTab == 'appointments'}">
+        <div class="card modern-card mb-4">
+            <div class="card-header bg-white border-bottom py-3 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fw-bold fs-6">Viewing Appointments</span>
+                    <span class="badge rounded-pill bg-primary-subtle text-primary fw-semibold visible-row-badge" data-unit="appointments">
+                        <span th:text="${#lists.size(appointments)}">0</span> appointments
+                    </span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="input-group input-group-sm table-search">
+                        <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" class="form-control border-start-0 instant-search-input" placeholder="Search appointments..." aria-label="Search appointments, tenants or agents" title="Search appointments, tenants or agents">
+                    </div>
+                    <button type="button" class="btn btn-grad-primary btn-sm px-3 py-2 rounded-3"
+                            onclick="openModal('planAppointmentModal')">
+                        <i class="bi bi-calendar-plus me-1"></i>Schedule Appointment
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0 active-data-table">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>ID</th>
+                        <th>Date &amp; Time</th>
+                        <th>Property &amp; District</th>
+                        <th>Prospective Tenant</th>
+                        <th>Agent</th>
+                        <th>Status</th>
+                        <th>Update Status &amp; Notes</th>
+                        <th class="text-center">Delete</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(appointments)}" data-empty-row="1">
+                        <td colspan="8" class="text-center text-muted py-4">No viewing appointments scheduled.</td>
+                    </tr>
+                    <tr th:each="ap : ${appointments}" class="searchable-row">
+                        <td class="fw-bold text-secondary text-nowrap" th:text="'#' + ${ap['appointment_id']}"></td>
+                        <td class="text-nowrap">
+                            <span class="badge bg-info-subtle text-info-emphasis px-2 py-1 fw-semibold appointment-time">
+                                <i class="bi bi-clock me-1"></i><span th:text="${ap['formatted_dt'] ?: '—'}"></span>
+                            </span>
+                        </td>
+                        <td>
+                            <div class="fw-semibold" th:text="${ap['building_name']} + ' No. ' + ${ap['door_number']}"></div>
+                            <span class="small text-muted" th:text="${ap['district']}"></span>
+                        </td>
+                        <td>
+                            <div class="fw-medium" th:text="${ap['tenant_name']}"></div>
+                            <div class="small text-muted" th:text="${ap['tenant_phone']}"></div>
+                        </td>
+                        <td class="small" th:text="${ap['agent_name']}"></td>
+                        <td>
+                            <span class="badge rounded-pill px-3 py-2 text-nowrap"
+                                  th:classappend="${ap['status'] == 'Scheduled'} ? 'bg-primary-subtle text-primary border border-primary-subtle' : (${ap['status'] == 'Completed'} ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle')"
+                                  th:text="${ap['status'] == 'Scheduled' ? 'Scheduled' : (ap['status'] == 'Completed' ? 'Completed' : (ap['status'] == 'Cancelled' ? 'Cancelled' : (ap['status'] ?: '—')))}"></span>
+                        </td>
+                        <td>
+                            <form th:action="@{/appointments/update}" method="post" class="row-edit row-edit-appointments">
+                                <input type="hidden" name="appointmentId" th:value="${ap['appointment_id']}">
+                                <select name="status" class="form-select form-select-sm" aria-label="Status">
+                                    <option value="Scheduled" th:selected="${ap['status'] == 'Scheduled'}">Scheduled</option>
+                                    <option value="Completed" th:selected="${ap['status'] == 'Completed'}">Completed</option>
+                                    <option value="Cancelled" th:selected="${ap['status'] == 'Cancelled'}">Cancelled</option>
+                                </select>
+                                <textarea name="notes" th:text="${ap['notes']}" class="form-control form-control-sm" rows="2" placeholder="Viewing notes" aria-label="Viewing notes"></textarea>
+                                <button type="submit" class="btn btn-outline-primary btn-sm" title="Save Changes"><i class="bi bi-check2"></i></button>
+                            </form>
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                    onclick="openDeleteModal(this)"
+                                    data-param="appointmentId"
+                                    th:attr="data-action=@{/appointments/delete}, data-id=${ap['appointment_id']}, data-label=${'Appointment (' + (ap['formatted_dt'] ?: '—') + ')'}"
+                                    data-note="Permanently delete this appointment?"
+                                    title="Delete Record">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SEKME 6: AİDAT & FATURALAR                                -->
+    <!-- ========================================================= -->
+    <div th:if="${activeTab == 'bills'}">
+        <div class="row g-2 mb-3">
+            <div class="col-12 col-md-4">
+                <div class="modern-card p-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-muted">Total Bills</div>
+                        <div class="h5 fw-bold mb-0" th:text="${(billStats['total_bills'] ?: 0)} + ' bills'">0 bills</div>
+                    </div>
+                    <i class="bi bi-receipt-cutoff fs-3 text-primary opacity-75"></i>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="modern-card p-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-muted">Unpaid Amount (<span th:text="${billStats['unpaid_count'] ?: 0}">0</span>)</div>
+                        <div class="h5 fw-bold text-danger mb-0">
+                            <span th:text="${billStats['unpaid_sum'] != null ? #numbers.formatDecimal(billStats['unpaid_sum'], 1, 'COMMA', 2, 'POINT') : '0.00'}">0.00</span> ₺
+                        </div>
+                    </div>
+                    <i class="bi bi-exclamation-circle fs-3 text-danger opacity-75"></i>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="modern-card p-3 d-flex justify-content-between align-items-center">
+                    <div>
+                        <div class="small text-muted">Total Paid</div>
+                        <div class="h5 fw-bold text-success mb-0">
+                            <span th:text="${billStats['paid_sum'] != null ? #numbers.formatDecimal(billStats['paid_sum'], 1, 'COMMA', 2, 'POINT') : '0.00'}">0.00</span> ₺
+                        </div>
+                    </div>
+                    <i class="bi bi-check2-circle fs-3 text-success opacity-75"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="card modern-card mb-4">
+            <div class="card-header bg-white border-bottom py-3 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fw-bold fs-6">Dues &amp; Utility Bills</span>
+                    <span class="badge rounded-pill bg-primary-subtle text-primary fw-semibold visible-row-badge" data-unit="records">
+                        <span th:text="${#lists.size(bills)}">0</span> records
+                    </span>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="input-group input-group-sm table-search">
+                        <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                        <input type="text" class="form-control border-start-0 instant-search-input" placeholder="Search bills..." aria-label="Search bill types or properties" title="Search bill types or properties">
+                    </div>
+                    <button type="button" class="btn btn-grad-primary btn-sm px-3 py-2 rounded-3"
+                            onclick="openModal('addBillModal')">
+                        <i class="bi bi-plus-lg me-1"></i>Add Bill / Dues
+                    </button>
+                </div>
+            </div>
+
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0 active-data-table">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>ID</th>
+                        <th>Property &amp; District</th>
+                        <th>Bill Type</th>
+                        <th>Due Date</th>
+                        <th>Amount</th>
+                        <th>Payment Status</th>
+                        <th>Action</th>
+                        <th class="text-center">Delete</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(bills)}" data-empty-row="1">
+                        <td colspan="8" class="text-center text-muted py-4">No dues or bills registered.</td>
+                    </tr>
+                    <tr th:each="bl : ${bills}" class="searchable-row">
+                        <td class="fw-bold text-secondary text-nowrap" th:text="'#' + ${bl['bill_id']}"></td>
+                        <td>
+                            <div class="fw-semibold" th:text="${bl['building_name']} + ' No. ' + ${bl['door_number']}"></div>
+                            <span class="small text-muted" th:text="${bl['district']}"></span>
+                        </td>
+                        <td>
+                            <span class="badge bg-light text-dark border fw-semibold text-nowrap"
+                                  th:text="${bl['bill_type'] == 'Dues' ? 'Dues' : (bl['bill_type'] == 'Electricity' ? 'Electricity' : (bl['bill_type'] == 'Water' ? 'Water' : (bl['bill_type'] == 'Gas' ? 'Natural Gas' : (bl['bill_type'] ?: '—'))))}"></span>
+                        </td>
+                        <td class="small text-nowrap" th:text="${bl['period_info'] ?: '—'}"></td>
+                        <td class="fw-bold text-nowrap">
+                            <span th:text="${bl['amount'] != null ? #numbers.formatDecimal(bl['amount'], 1, 'COMMA', 2, 'POINT') : '0.00'}"></span> ₺
+                        </td>
+                        <td>
+                            <span class="badge rounded-pill px-3 py-2 text-nowrap"
+                                  th:classappend="${bl['pay_state'] == 'Paid'} ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-danger-subtle text-danger border border-danger-subtle'"
+                                  th:text="${bl['pay_state'] == 'Paid' ? 'Paid' : 'Unpaid'}"></span>
+                        </td>
+                        <td>
+                            <form th:action="@{/bills/toggle}" method="post">
+                                <input type="hidden" name="billId" th:value="${bl['bill_id']}">
+                                <button type="submit" class="btn btn-sm text-nowrap"
+                                        th:classappend="${bl['pay_state'] == 'Paid'} ? 'btn-outline-secondary' : 'btn-outline-success'">
+                                    <i class="bi bi-arrow-repeat me-1"></i>
+                                    <span th:text="${bl['pay_state'] == 'Paid' ? 'Mark Unpaid' : 'Mark Paid'}"></span>
+                                </button>
+                            </form>
+                        </td>
+                        <td class="text-center">
+                            <button type="button" class="btn btn-outline-danger btn-sm"
+                                    onclick="openDeleteModal(this)"
+                                    data-param="billId"
+                                    th:attr="data-action=@{/bills/delete}, data-id=${bl['bill_id']}, data-label=${'Bill (' + (bl['amount'] ?: 0) + ' ₺)'}"
+                                    data-note="Permanently delete this bill?"
+                                    title="Delete Record">
+                                <i class="bi bi-trash3"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- SEKME 7: RAPORLAR & ANALİZ                                -->
+    <!-- ========================================================= -->
+    <div th:if="${activeTab == 'analytics'}">
+
+        <div th:if="${analyticsError}" class="alert alert-danger shadow-sm mb-3">
+            <i class="bi bi-exclamation-octagon-fill me-2"></i>
+            <strong>Report Loading Error:</strong> <span th:text="${analyticsError}"></span>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-lg-3">
+                <div class="modern-card p-3 h-100 border-start border-4 border-primary">
+                    <div class="small text-muted fw-semibold">Active Contracts</div>
+                    <div class="h4 fw-bold text-primary mt-1 mb-0" th:text="${(analyticsKpi['active_contracts'] ?: 0)} + ' contracts'">0 contracts</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="modern-card p-3 h-100 border-start border-4 border-success">
+                    <div class="small text-muted fw-semibold">Active Monthly Rental Revenue</div>
+                    <div class="h4 fw-bold text-success mt-1 mb-0">
+                        <span th:text="${analyticsKpi['monthly_revenue'] != null ? #numbers.formatDecimal(analyticsKpi['monthly_revenue'], 1, 'COMMA', 0, 'POINT') : '0'}">0</span> ₺
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="modern-card p-3 h-100 border-start border-4 border-info">
+                    <div class="small text-muted fw-semibold">Deposits Held</div>
+                    <div class="h4 fw-bold text-info-emphasis mt-1 mb-0">
+                        <span th:text="${analyticsKpi['total_deposits'] != null ? #numbers.formatDecimal(analyticsKpi['total_deposits'], 1, 'COMMA', 0, 'POINT') : '0'}">0</span> ₺
+                    </div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="modern-card p-3 h-100 border-start border-4 border-warning">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="small text-muted fw-semibold">Portfolio Occupancy Rate</span>
+                        <span class="fw-bold text-warning-emphasis" th:text="${(analyticsKpi['occupancy_rate'] ?: 0)} + '%'">0%</span>
+                    </div>
+                    <div class="progress mt-2" style="height: 8px;">
+                        <div class="progress-bar bg-warning" role="progressbar"
+                             aria-valuemin="0" aria-valuemax="100"
+                             th:attr="aria-valuenow=${analyticsKpi['occupancy_rate'] ?: 0}"
+                             th:style="'width: ' + ${(analyticsKpi['occupancy_rate'] ?: 0)} + '%'"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card modern-card mb-4">
+            <div class="card-header bg-white py-3">
+                <div class="fw-bold fs-6"><i class="bi bi-geo-alt-fill text-primary me-2"></i>1. Portfolio &amp; Rent per m² by District</div>
+                <div class="small text-muted">Property distribution, average rent and rent per square meter by district</div>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>District</th>
+                        <th class="text-center">Total Properties</th>
+                        <th class="text-center">Available</th>
+                        <th class="text-center">Rented</th>
+                        <th>Min Rent</th>
+                        <th>Average Rent</th>
+                        <th>Max Rent</th>
+                        <th>Avg Rent / m²</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(districtReport)}">
+                        <td colspan="8" class="text-center text-muted py-3">No data found.</td>
+                    </tr>
+                    <tr th:each="dr : ${districtReport}">
+                        <td class="fw-bold" th:text="${dr['district']}"></td>
+                        <td class="text-center fw-semibold" th:text="${dr['tp'] ?: 0}"></td>
+                        <td class="text-center"><span class="badge bg-success-subtle text-success" th:text="${dr['ap'] ?: 0}"></span></td>
+                        <td class="text-center"><span class="badge bg-warning-subtle text-warning-emphasis" th:text="${dr['rp'] ?: 0}"></span></td>
+                        <td class="small text-muted text-nowrap">
+                            <span th:text="${dr['mn'] != null ? #numbers.formatDecimal(dr['mn'], 1, 'COMMA', 0, 'POINT') : '0'}"></span> ₺
+                        </td>
+                        <td class="fw-bold text-primary text-nowrap">
+                            <span th:text="${dr['ar'] != null ? #numbers.formatDecimal(dr['ar'], 1, 'COMMA', 0, 'POINT') : '0'}"></span> ₺
+                        </td>
+                        <td class="small text-muted text-nowrap">
+                            <span th:text="${dr['mx'] != null ? #numbers.formatDecimal(dr['mx'], 1, 'COMMA', 0, 'POINT') : '0'}"></span> ₺
+                        </td>
+                        <td>
+                            <span class="badge bg-info-subtle text-info-emphasis text-nowrap">
+                                <span th:text="${dr['sqm'] != null ? #numbers.formatDecimal(dr['sqm'], 1, 'COMMA', 0, 'POINT') : '0'}"></span> ₺/m²
+                            </span>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="row g-4 mb-4">
+            <div class="col-lg-6">
+                <div class="card modern-card h-100">
+                    <div class="card-header bg-white py-3">
+                        <div class="fw-bold"><i class="bi bi-shop text-info me-2"></i>2. Branch Operations &amp; Revenue</div>
+                        <div class="small text-muted">Buildings, properties, active contracts and monthly revenue by branch</div>
+                    </div>
+                    <div class="card-body table-responsive p-0">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light small text-uppercase text-muted">
+                            <tr>
+                                <th>Branch</th>
+                                <th class="text-center">Building</th>
+                                <th class="text-center">Property</th>
+                                <th class="text-center">Active Contracts</th>
+                                <th>Monthly Revenue</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:if="${#lists.isEmpty(branchReport)}">
+                                <td colspan="5" class="text-center text-muted py-3">No data found.</td>
+                            </tr>
+                            <tr th:each="br : ${branchReport}">
+                                <td>
+                                    <div class="fw-semibold" th:text="${br['branch_name']}"></div>
+                                    <div class="small text-muted" th:text="${br['district']}"></div>
+                                </td>
+                                <td class="text-center" th:text="${br['bc'] ?: 0}"></td>
+                                <td class="text-center" th:text="${br['pc'] ?: 0}"></td>
+                                <td class="text-center"><span class="badge bg-primary-subtle text-primary" th:text="${br['ac'] ?: 0}"></span></td>
+                                <td class="fw-bold text-success text-nowrap">
+                                    <span th:text="${br['inc'] != null ? #numbers.formatDecimal(br['inc'], 1, 'COMMA', 0, 'POINT') : '0'}"></span> ₺
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="card modern-card h-100">
+                    <div class="card-header bg-white py-3">
+                        <div class="fw-bold"><i class="bi bi-award-fill text-warning me-2"></i>3. Agent Performance Ranking</div>
+                        <div class="small text-muted">Appointment counts and active contract value</div>
+                    </div>
+                    <div class="card-body table-responsive p-0">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light small text-uppercase text-muted">
+                            <tr>
+                                <th>Agent</th>
+                                <th class="text-center">Appointment</th>
+                                <th class="text-center">Active / Total</th>
+                                <th>Active Rent Volume</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            <tr th:if="${#lists.isEmpty(agentReport)}">
+                                <td colspan="4" class="text-center text-muted py-3">No data found.</td>
+                            </tr>
+                            <tr th:each="ag : ${agentReport}">
+                                <td>
+                                    <div class="fw-semibold" th:text="${ag['name']}"></div>
+                                    <div class="small text-muted">
+                                        <span th:text="${ag['branch_name']}"></span> •
+                                        <span th:text="${ag['role'] == 'Manager' ? 'Manager' : (ag['role'] == 'Agent' ? 'Agent' : (ag['role'] == 'Consultant' ? 'Consultant' : (ag['role'] ?: '')))}"></span>
+                                    </div>
+                                </td>
+                                <td class="text-center" th:text="${ag['apc'] ?: 0}"></td>
+                                <td class="text-center text-nowrap">
+                                    <span class="fw-bold text-primary" th:text="${ag['ac'] ?: 0}"></span>
+                                    <span class="text-muted small" th:text="' / ' + (${ag['tc'] ?: 0})"></span>
+                                </td>
+                                <td class="fw-bold text-success text-nowrap">
+                                    <span th:text="${ag['vol'] != null ? #numbers.formatDecimal(ag['vol'], 1, 'COMMA', 0, 'POINT') : '0'}"></span> ₺
+                                </td>
+                            </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card modern-card mb-4">
+            <div class="card-header bg-white py-3">
+                <div class="fw-bold fs-6"><i class="bi bi-person-lines-fill text-success me-2"></i>4. Owner Portfolio &amp; Rental Income</div>
+                <div class="small text-muted">Owner portfolio size and revenue from active contracts</div>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>Property Owner</th>
+                        <th>Phone</th>
+                        <th class="text-center">Total Properties</th>
+                        <th class="text-center">Rented Properties</th>
+                        <th>Average Listed Rent</th>
+                        <th>Active Monthly Income</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(ownerReport)}">
+                        <td colspan="6" class="text-center text-muted py-3">No data found.</td>
+                    </tr>
+                    <tr th:each="ow : ${ownerReport}">
+                        <td class="fw-semibold" th:text="${ow['name']}"></td>
+                        <td class="small text-muted text-nowrap" th:text="${ow['phone_number']}"></td>
+                        <td class="text-center fw-bold" th:text="${ow['oc'] ?: 0}"></td>
+                        <td class="text-center"><span class="badge bg-warning-subtle text-warning-emphasis" th:text="${ow['rc'] ?: 0}"></span></td>
+                        <td class="small text-nowrap">
+                            <span th:text="${ow['avg_r'] != null ? #numbers.formatDecimal(ow['avg_r'], 1, 'COMMA', 0, 'POINT') : '0'}"></span> ₺
+                        </td>
+                        <td class="fw-bold text-success text-nowrap">
+                            <span th:text="${ow['earn'] != null ? #numbers.formatDecimal(ow['earn'], 1, 'COMMA', 0, 'POINT') : '0'}"></span> ₺
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card modern-card mb-4">
+            <div class="card-header bg-white py-3">
+                <div class="fw-bold fs-6"><i class="bi bi-bullseye text-danger me-2"></i>5. Tenant Budget &amp; District Match</div>
+                <div class="small text-muted">Compare each active tenant's budget and preferred district with the rental contract</div>
+            </div>
+            <div class="card-body table-responsive p-0">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light small text-uppercase text-muted">
+                    <tr>
+                        <th>Tenant</th>
+                        <th>Rented Property</th>
+                        <th>Preferred vs. Actual District</th>
+                        <th>Max Budget</th>
+                        <th>Contract Rent</th>
+                        <th>Budget Difference</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(tenantBudgetReport)}">
+                        <td colspan="6" class="text-center text-muted py-3">No tenants with active contracts found.</td>
+                    </tr>
+                    <tr th:each="tb : ${tenantBudgetReport}">
+                        <td class="fw-semibold" th:text="${tb['name']}"></td>
+                        <td class="small" th:text="${tb['prop']}"></td>
+                        <td>
+                            <span class="small text-muted"
+                                  th:text="${(tb['pref'] != null and !#strings.isEmpty(#strings.trim(tb['pref'])) ? tb['pref'] : '—') + ' → ' + (tb['dist'] ?: '—')}"></span>
+                            <span th:if="${tb['pref'] != null and !#strings.isEmpty(#strings.trim(tb['pref'])) and tb['pref'] != '—'}" class="badge ms-1 text-nowrap"
+                                  th:classappend="${#strings.equalsIgnoreCase(tb['pref'], tb['dist'])} ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary'"
+                                  th:text="${#strings.equalsIgnoreCase(tb['pref'], tb['dist']) ? 'Exact Match' : 'Different District'}"></span>
+                        </td>
+                        <td class="small text-nowrap"
+                            th:text="${tb['bud'] != null and tb['bud'] > 0 ? #numbers.formatDecimal(tb['bud'], 1, 'COMMA', 0, 'POINT') + ' ₺' : 'Not Specified'}"></td>
+                        <td class="fw-bold text-primary text-nowrap">
+                            <span th:text="${tb['rent'] != null ? #numbers.formatDecimal(tb['rent'], 1, 'COMMA', 0, 'POINT') : '0'}"></span> ₺
+                        </td>
+                        <td>
+                            <span th:if="${tb['diff'] != null}" class="badge text-nowrap"
+                                  th:classappend="${tb['diff'] >= 0} ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'"
+                                  th:text="${(tb['diff'] > 0 ? '+' : '') + #numbers.formatDecimal(tb['diff'], 1, 'COMMA', 0, 'POINT') + (tb['diff'] >= 0 ? ' ₺ (Within Budget)' : ' ₺ (Over Budget)')}"></span>
+                            <span th:if="${tb['diff'] == null}" class="text-muted small">—</span>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- CANLI SQL SORGU KONSOLU -->
+    <div class="card modern-card">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-2 px-3"
+             style="cursor: pointer; user-select: none;"
+             onclick="document.getElementById('sqlLogWrapper').classList.toggle('is-collapsed'); document.getElementById('sqlChevron').classList.toggle('rotated');">
+            <span class="small fw-semibold">
+                <i class="bi bi-terminal-fill text-info me-2"></i>Live SQL Query Log (query_log)
+            </span>
+            <span class="badge bg-secondary d-flex align-items-center gap-1">
+                <span>Last 12 Queries</span>
+                <i id="sqlChevron" class="bi bi-chevron-up sql-chevron"></i>
+            </span>
+        </div>
+        <div id="sqlLogWrapper" class="sql-collapse-wrapper">
+            <div class="sql-collapse-inner">
+                <div class="sql-console">
+                    <div class="sql-console-item d-flex justify-content-between align-items-center gap-3" th:each="l : ${logs}">
+                        <code class="text-info text-break" th:text="${l.executed_query}"></code>
+                        <span class="text-secondary text-nowrap" th:text="${l.execution_timestamp}"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<!-- ========================================================= -->
+<!-- TÜM MODALLAR                                              -->
+<!-- ========================================================= -->
+
+<!-- MODAL: YENİ DAİRE -->
+<div class="modal fade" id="addPropertyModal" tabindex="-1" aria-hidden="true" style="display: none;" onclick="if(event.target === this) closeModal('addPropertyModal')">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white" style="background: var(--primary-grad);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-house-add me-2"></i>Add Property</h5>
+                <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeModal('addPropertyModal')"></button>
+            </div>
+            <form th:action="@{/properties/add}" method="post">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Building</label>
+                            <select name="buildingId" class="form-select" required>
+                                <option th:if="${#lists.isEmpty(buildings)}" value="" disabled selected>-- No buildings registered --</option>
+                                <option th:each="b : ${buildings}" th:value="${b['building_id']}"
+                                        th:text="${b['building_name']} + ' (' + ${b['district']} + ')'"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Property Owner</label>
+                            <select name="ownerId" class="form-select" required>
+                                <option th:if="${#lists.isEmpty(owners)}" value="" disabled selected>-- No property owners registered --</option>
+                                <option th:each="o : ${owners}" th:value="${o['owner_id']}"
+                                        th:text="${o['first_name']} + ' ' + ${o['last_name']}"></option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold">Door No.</label>
+                            <input type="text" name="doorNumber" class="form-control" placeholder="10" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold">Floor</label>
+                            <input type="number" name="floorNumber" class="form-control" value="2" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold">Rooms</label>
+                            <select name="roomCount" class="form-select">
+                                <option value="1+1">1+1</option>
+                                <option value="2+1" selected>2+1</option>
+                                <option value="3+1">3+1</option>
+                                <option value="4+1">4+1</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold">Area (m²)</label>
+                            <input type="number" min="1" name="squareMeters" class="form-control" value="95" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Monthly Rent (₺)</label>
+                            <input type="number" step="0.01" min="0.01" name="monthlyRent" class="form-control" value="20000" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Deposit (₺)</label>
+                            <input type="number" step="0.01" min="0" name="depositAmount" class="form-control" value="20000" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" onclick="closeModal('addPropertyModal')">Cancel</button>
+                    <button type="submit" class="btn btn-grad-primary px-4">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: YENİ BİNA -->
+<div class="modal fade" id="addBuildingModal" tabindex="-1" aria-hidden="true" style="display: none;" onclick="if(event.target === this) closeModal('addBuildingModal')">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white" style="background: var(--primary-grad);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-building-add me-2"></i>Add Building</h5>
+                <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeModal('addBuildingModal')"></button>
+            </div>
+            <form th:action="@{/buildings/add}" method="post">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Branch</label>
+                            <select name="branchId" class="form-select" required>
+                                <option th:if="${#lists.isEmpty(branches)}" value="" disabled selected>-- No branches registered --</option>
+                                <option th:each="br : ${branches}" th:value="${br['branch_id']}" th:text="${br['branch_name']}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Building Manager (Optional)</label>
+                            <select name="managerId" class="form-select">
+                                <option value="">Not Assigned</option>
+                                <option th:each="m : ${managers}" th:value="${m['manager_id']}"
+                                        th:text="${m['first_name'] + ' ' + m['last_name']}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Building / Complex Name</label>
+                            <input type="text" name="buildingName" class="form-control" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold">District</label>
+                            <input type="text" name="district" class="form-control" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold">City</label>
+                            <input type="text" name="city" class="form-control" value="İzmir" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Full Address</label>
+                            <input type="text" name="address" class="form-control" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold">Total Floors</label>
+                            <input type="number" name="totalFloors" class="form-control" value="8" min="1" required>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label small fw-semibold">Monthly Dues (₺)</label>
+                            <input type="number" step="0.01" name="monthlyDuesAmount" class="form-control" value="750" min="0">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" onclick="closeModal('addBuildingModal')">Cancel</button>
+                    <button type="submit" class="btn btn-grad-primary px-4">Save Building</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: YENİ ŞUBE -->
+<div class="modal fade" id="addBranchModal" tabindex="-1" aria-hidden="true" style="display: none;" onclick="if(event.target === this) closeModal('addBranchModal')">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white" style="background: var(--primary-grad);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-shop me-2"></i>Add Branch</h5>
+                <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeModal('addBranchModal')"></button>
+            </div>
+            <form th:action="@{/branches/add}" method="post">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Branch Name</label>
+                            <input type="text" name="branchName" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">District</label>
+                            <input type="text" name="district" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">City</label>
+                            <input type="text" name="city" class="form-control" value="İzmir" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Address</label>
+                            <input type="text" name="address" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Phone</label>
+                            <input type="text" name="phoneNumber" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Email</label>
+                            <input type="email" name="email" class="form-control" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" onclick="closeModal('addBranchModal')">Cancel</button>
+                    <button type="submit" class="btn btn-grad-primary px-4">Save Branch</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: YENİ BİNA YÖNETİCİSİ -->
+<div class="modal fade" id="addManagerModal" tabindex="-1" aria-hidden="true" style="display: none;" onclick="if(event.target === this) closeModal('addManagerModal')">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white" style="background: var(--primary-grad);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-person-badge me-2"></i>Add Building Manager</h5>
+                <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeModal('addManagerModal')"></button>
+            </div>
+            <form th:action="@{/managers/add}" method="post">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">First Name</label>
+                            <input type="text" name="firstName" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Last Name</label>
+                            <input type="text" name="lastName" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Phone</label>
+                            <input type="text" name="phoneNumber" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Email</label>
+                            <input type="email" name="email" class="form-control">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Notes</label>
+                            <input type="text" name="notes" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" onclick="closeModal('addManagerModal')">Cancel</button>
+                    <button type="submit" class="btn btn-grad-primary px-4">Save Manager</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: YENİ EV SAHİBİ -->
+<div class="modal fade" id="addOwnerModal" tabindex="-1" aria-hidden="true" style="display: none;" onclick="if(event.target === this) closeModal('addOwnerModal')">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white" style="background: var(--primary-grad);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-person-plus me-2"></i>Add Property Owner</h5>
+                <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeModal('addOwnerModal')"></button>
+            </div>
+            <form th:action="@{/owners/add}" method="post">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">First Name</label>
+                            <input type="text" name="firstName" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Last Name</label>
+                            <input type="text" name="lastName" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">National ID Number</label>
+                            <input type="text" name="nationalId" maxlength="11" minlength="11" pattern="[0-9]{11}" inputmode="numeric" title="Enter exactly 11 digits" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Phone</label>
+                            <input type="text" name="phoneNumber" class="form-control" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Email</label>
+                            <input type="email" name="email" class="form-control">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Address</label>
+                            <input type="text" name="address" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" onclick="closeModal('addOwnerModal')">Cancel</button>
+                    <button type="submit" class="btn btn-grad-primary px-4">Save Owner</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: YENİ KİRACI -->
+<div class="modal fade" id="addTenantModal" tabindex="-1" aria-hidden="true" style="display: none;" onclick="if(event.target === this) closeModal('addTenantModal')">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white" style="background: var(--primary-grad);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-person-heart me-2"></i>Add Tenant</h5>
+                <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeModal('addTenantModal')"></button>
+            </div>
+            <form th:action="@{/tenants/add}" method="post">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">First Name</label>
+                            <input type="text" name="firstName" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Last Name</label>
+                            <input type="text" name="lastName" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">National ID Number</label>
+                            <input type="text" name="nationalId" maxlength="11" minlength="11" pattern="[0-9]{11}" inputmode="numeric" title="Enter exactly 11 digits" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Phone</label>
+                            <input type="text" name="phoneNumber" class="form-control" required>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Email</label>
+                            <input type="email" name="email" class="form-control">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Preferred District</label>
+                            <input type="text" name="preferredDistrict" class="form-control">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Max Budget (₺)</label>
+                            <input type="number" step="0.01" min="0.01" name="maxBudget" class="form-control">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" onclick="closeModal('addTenantModal')">Cancel</button>
+                    <button type="submit" class="btn btn-grad-primary px-4">Save Tenant</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: YENİ DANIŞMAN -->
+<div class="modal fade" id="addAgentModal" tabindex="-1" aria-hidden="true" style="display: none;" onclick="if(event.target === this) closeModal('addAgentModal')">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white" style="background: var(--primary-grad);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-briefcase-fill me-2"></i>Add Agent</h5>
+                <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeModal('addAgentModal')"></button>
+            </div>
+            <form th:action="@{/agents/add}" method="post">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">First Name</label>
+                            <input type="text" name="firstName" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Last Name</label>
+                            <input type="text" name="lastName" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Branch</label>
+                            <select name="branchId" class="form-select" required>
+                                <option th:if="${#lists.isEmpty(branches)}" value="" disabled selected>-- No branches registered --</option>
+                                <option th:each="br : ${branches}" th:value="${br['branch_id']}" th:text="${br['branch_name']}"></option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Role</label>
+                            <select name="role" class="form-select">
+                                <option value="Agent" selected>Agent</option>
+                                <option value="Consultant">Consultant</option>
+                                <option value="Manager">Manager</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Phone</label>
+                            <input type="text" name="phoneNumber" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Hire Date</label>
+                            <input type="date" name="hireDate" class="form-control">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Work Email</label>
+                            <input type="email" name="email" class="form-control" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" onclick="closeModal('addAgentModal')">Cancel</button>
+                    <button type="submit" class="btn btn-grad-primary px-4">Save Agent</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: YENİ KİRA SÖZLEŞMESİ -->
+<div class="modal fade" id="addContractModal" tabindex="-1" aria-hidden="true" style="display: none;" onclick="if(event.target === this) closeModal('addContractModal')">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white" style="background: var(--primary-grad);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-file-earmark-plus me-2"></i>New Rental Contract</h5>
+                <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeModal('addContractModal')"></button>
+            </div>
+            <form id="addContractForm" th:action="@{/contracts/add}" method="post">
+                <div class="modal-body p-4">
+                    <div class="alert alert-info py-2 small mb-3">
+                        <i class="bi bi-info-circle-fill me-1"></i>When the contract is saved, the selected available property is automatically marked as <strong>Rented</strong>.
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Available Property</label>
+                            <select name="propertyId" id="contractPropertySelect" class="form-select" required onchange="syncContractAmounts(this)">
+                                <option value="">-- Select an available property --</option>
+                                <option th:if="${#lists.isEmpty(availableProperties)}" value="" disabled>-- No available properties --</option>
+                                <option th:each="ap : ${availableProperties}" th:value="${ap['property_id']}"
+                                        th:attr="data-rent=${ap['monthly_rent']}, data-deposit=${ap['deposit_amount']}"
+                                        th:text="${(ap['building_name'] ?: '') + ' No. ' + (ap['door_number'] ?: '') + ' (' + (ap['district'] ?: '') + ' • ' + (ap['room_count'] ?: '-') + ' • ' + (ap['monthly_rent'] != null ? #numbers.formatDecimal(ap['monthly_rent'], 1, 'COMMA', 0, 'POINT') : '0') + ' ₺)'}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Tenant</label>
+                            <select name="tenantId" class="form-select" required>
+                                <option th:if="${#lists.isEmpty(tenantsList)}" value="" disabled selected>-- No tenants registered --</option>
+                                <option th:each="t : ${tenantsList}" th:value="${t['tenant_id']}"
+                                        th:text="${(t['first_name'] ?: '') + ' ' + (t['last_name'] ?: '') + (t['national_id'] != null ? ' (' + t['national_id'] + ')' : '')}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Assigned Agent</label>
+                            <select name="agentId" class="form-select" required>
+                                <option th:if="${#lists.isEmpty(agentsList)}" value="" disabled selected>-- No agents registered --</option>
+                                <option th:each="a : ${agentsList}" th:value="${a['agent_id']}"
+                                        th:text="${(a['first_name'] ?: '') + ' ' + (a['last_name'] ?: '')}"></option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Start Date</label>
+                            <input type="date" name="startDate" id="contractStartDate" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">End Date</label>
+                            <input type="date" name="endDate" id="contractEndDate" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Agreed Monthly Rent (₺)</label>
+                            <input type="number" step="0.01" min="0.01" name="monthlyRent" id="contractRentInput" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Deposit Amount (₺)</label>
+                            <input type="number" step="0.01" min="0" name="depositAmount" id="contractDepositInput" class="form-control" required>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" onclick="closeModal('addContractModal')">Cancel</button>
+                    <button type="submit" class="btn btn-grad-primary px-4">Confirm Contract</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: YENİ RANDEVU -->
+<div class="modal fade" id="planAppointmentModal" tabindex="-1" aria-hidden="true" style="display: none;" onclick="if(event.target === this) closeModal('planAppointmentModal')">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white" style="background: var(--primary-grad);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-calendar-plus me-2"></i>New Viewing Appointment</h5>
+                <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeModal('planAppointmentModal')"></button>
+            </div>
+            <form th:action="@{/appointments/add}" method="post">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Property to View</label>
+                            <select name="propertyId" class="form-select" required>
+                                <option th:if="${#lists.isEmpty(allProperties)}" value="" disabled selected>-- No properties available --</option>
+                                <option th:each="p : ${allProperties}" th:value="${p['property_id']}"
+                                        th:text="${(p['building_name'] ?: '') + ' No. ' + (p['door_number'] ?: '') + ' (' + (p['district'] ?: '') + ' • ' + (p['room_count'] ?: '-') + ' • ' + (p['monthly_rent'] != null ? #numbers.formatDecimal(p['monthly_rent'], 1, 'COMMA', 0, 'POINT') : '0') + ' ₺)'}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Prospective Tenant</label>
+                            <select name="tenantId" class="form-select" required>
+                                <option th:if="${#lists.isEmpty(tenantsList)}" value="" disabled selected>-- No tenants registered --</option>
+                                <option th:each="t : ${tenantsList}" th:value="${t['tenant_id']}"
+                                        th:text="${(t['first_name'] ?: '') + ' ' + (t['last_name'] ?: '')}"></option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Assigned Agent</label>
+                            <select name="agentId" class="form-select" required>
+                                <option th:if="${#lists.isEmpty(agentsList)}" value="" disabled selected>-- No agents registered --</option>
+                                <option th:each="a : ${agentsList}" th:value="${a['agent_id']}"
+                                        th:text="${(a['first_name'] ?: '') + ' ' + (a['last_name'] ?: '')}"></option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Appointment Date</label>
+                            <input type="date" name="appointmentDate" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Appointment Time</label>
+                            <select name="appointmentTime" class="form-select" required>
+                                <option value="09:00">09:00</option>
+                                <option value="10:00">10:00</option>
+                                <option value="11:00">11:00</option>
+                                <option value="12:00">12:00</option>
+                                <option value="13:00">13:00</option>
+                                <option value="14:00" selected>14:00</option>
+                                <option value="15:00">15:00</option>
+                                <option value="16:00">16:00</option>
+                                <option value="17:00">17:00</option>
+                                <option value="18:00">18:00</option>
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Notes (Optional)</label>
+                            <input type="text" name="notes" class="form-control" placeholder="Example: Tenant prefers a south-facing property">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" onclick="closeModal('planAppointmentModal')">Cancel</button>
+                    <button type="submit" class="btn btn-grad-primary px-4">Create Appointment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL: YENİ AİDAT / FATURA -->
+<div class="modal fade" id="addBillModal" tabindex="-1" aria-hidden="true" style="display: none;" onclick="if(event.target === this) closeModal('addBillModal')">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header text-white" style="background: var(--primary-grad);">
+                <h5 class="modal-title fw-bold"><i class="bi bi-receipt me-2"></i>Add Dues / Bill</h5>
+                <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeModal('addBillModal')"></button>
+            </div>
+            <form th:action="@{/bills/add}" method="post">
+                <div class="modal-body p-4">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Property</label>
+                            <select name="propertyId" class="form-select" required>
+                                <option th:if="${#lists.isEmpty(allProperties)}" value="" disabled selected>-- No properties available --</option>
+                                <option th:each="p : ${allProperties}" th:value="${p['property_id']}"
+                                        th:text="${(p['building_name'] ?: '') + ' No. ' + (p['door_number'] ?: '') + ' (' + (p['district'] ?: '') + ')'}"></option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Bill Type</label>
+                            <select name="billType" class="form-select" required>
+                                <option value="Dues">Dues</option>
+                                <option value="Electricity">Electricity</option>
+                                <option value="Water">Water</option>
+                                <option value="Gas">Natural Gas</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Amount (₺)</label>
+                            <input type="number" step="0.01" min="0.01" name="amount" class="form-control" placeholder="850.00" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Due Date</label>
+                            <input type="date" name="dueDate" class="form-control">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Payment Status</label>
+                            <select name="paymentState" class="form-select">
+                                <option value="Unpaid" selected>Unpaid</option>
+                                <option value="Paid">Paid</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" onclick="closeModal('addBillModal')">Cancel</button>
+                    <button type="submit" class="btn btn-grad-primary px-4">Save Bill</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ORTAK SİLME ONAY MODALI -->
+<div class="modal fade" id="deleteConfirmModal" tabindex="-1" aria-hidden="true" style="display: none; background-color: rgba(15, 23, 42, 0.55); z-index: 1060;" onclick="if(event.target === this) closeModal('deleteConfirmModal')">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-danger text-white py-2">
+                <h6 class="modal-title fw-bold"><i class="bi bi-exclamation-octagon me-2"></i>Delete Record</h6>
+                <button type="button" class="btn-close btn-close-white" aria-label="Close" onclick="closeModal('deleteConfirmModal')"></button>
+            </div>
+            <form id="universalDeleteForm" method="post">
+                <div class="modal-body text-center py-4">
+                    <input type="hidden" id="deleteHiddenInput" name="id" value="">
+                    <p class="mb-1 fw-bold" id="deleteTargetLabel"></p>
+                    <p class="small text-muted mb-0" id="deleteTargetNote"></p>
+                </div>
+                <div class="modal-footer justify-content-center bg-light py-2">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="closeModal('deleteConfirmModal')">Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm px-3">Yes, Delete</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        // 1. Sunucudan gelen bildirim (Toast) kartlarını otomatik gizle
+        document.querySelectorAll(".re-toast[data-autohide-ms]").forEach(function (el) {
+            var ms = parseInt(el.getAttribute("data-autohide-ms"), 10) || 5500;
+            scheduleToastAutoHide(el, ms);
+        });
+
+
+        // Expose full field values even when an unusually long record exceeds its column.
+        document.querySelectorAll(".row-edit input:not([type='hidden']), .row-edit select, .row-edit textarea").forEach(function (field) {
+            var label = field.getAttribute("aria-label") || field.getAttribute("title") || field.name;
+            function updateValueTitle() {
+                var value = field.tagName === "SELECT" && field.selectedIndex >= 0
+                    ? field.options[field.selectedIndex].text : field.value;
+                field.title = value ? label + ": " + value : label;
+            }
+            updateValueTitle();
+            field.addEventListener("input", updateValueTitle);
+            field.addEventListener("change", updateValueTitle);
+        });
+
+        // 2. Anlık tablo arama (seçili olmayan <option> metinlerini hariç tutar)
+        document.querySelectorAll(".instant-search-input").forEach(function (input) {
+            input.addEventListener("input", function () {
+                var query = input.value.trim().toLocaleLowerCase("en-US").normalize("NFD").replace(/\p{M}/gu, "").replace(/ı/g, "i");
+                var table = document.querySelector(".active-data-table");
+                if (!table || !table.tBodies.length) return;
+                var tbody = table.tBodies[0];
+                var rows = Array.prototype.slice.call(tbody.querySelectorAll("tr.searchable-row"));
+                var visibleCount = 0;
+
+                rows.forEach(function (row) {
+                    var parts = [];
+                    var walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT, {
+                        acceptNode: function (node) {
+                            var parent = node.parentElement;
+                            if (!parent || parent.closest("select, option, textarea, script, style")) {
+                                return NodeFilter.FILTER_REJECT;
+                            }
+                            return NodeFilter.FILTER_ACCEPT;
+                        }
+                    });
+                    var n;
+                    while ((n = walker.nextNode())) {
+                        var txt = n.nodeValue.trim();
+                        if (txt) parts.push(txt);
+                    }
+                    row.querySelectorAll("input:not([type='hidden']), textarea").forEach(function (inp) {
+                        if (inp.value) parts.push(inp.value);
+                    });
+                    row.querySelectorAll("select").forEach(function (sel) {
+                        if (sel.selectedIndex >= 0 && sel.options[sel.selectedIndex]) {
+                            parts.push(sel.options[sel.selectedIndex].text);
+                        }
+                    });
+                    var haystack = parts.join(" ").toLocaleLowerCase("en-US").normalize("NFD").replace(/\p{M}/gu, "").replace(/ı/g, "i");
+                    var match = !query || haystack.indexOf(query) !== -1;
+                    row.style.display = match ? "" : "none";
+                    if (match) visibleCount++;
+                });
+
+                var badge = document.querySelector(".visible-row-badge");
+                if (badge) {
+                    var unit = badge.getAttribute("data-unit") || "records";
+                    badge.textContent = visibleCount + " " + unit;
+                }
+
+                var noMatchRow = tbody.querySelector("tr.no-search-match-row");
+                if (rows.length > 0 && visibleCount === 0) {
+                    if (!noMatchRow) {
+                        noMatchRow = document.createElement("tr");
+                        noMatchRow.className = "no-search-match-row";
+                        var td = document.createElement("td");
+                        var colCount = table.tHead ? table.tHead.rows[0].cells.length : 1;
+                        td.setAttribute("colspan", String(colCount));
+                        td.className = "text-center text-muted py-4";
+                        td.textContent = "No records match your search.";
+                        noMatchRow.appendChild(td);
+                        tbody.appendChild(noMatchRow);
+                    }
+                    noMatchRow.style.display = "";
+                } else if (noMatchRow) {
+                    noMatchRow.style.display = "none";
+                }
+            });
+        });
+
+        // 3. Tablo sütun sıralama (Türkçe locale destekli)
+        document.querySelectorAll(".active-data-table thead th.sortable-th").forEach(function (th) {
+            th.addEventListener("click", function () {
+                var table = th.closest("table");
+                if (!table || !table.tBodies.length) return;
+                var tbody = table.tBodies[0];
+                var colIdx = parseInt(th.getAttribute("data-col"), 10);
+                var dataType = th.getAttribute("data-type") || "str";
+                var currentDir = th.getAttribute("data-dir") === "asc" ? "desc" : "asc";
+
+                table.querySelectorAll("thead th.sortable-th").forEach(function (other) {
+                    if (other !== th) {
+                        other.removeAttribute("data-dir");
+                        var otherIcon = other.querySelector(".sort-icon");
+                        if (otherIcon) otherIcon.className = "bi bi-arrow-down-up ms-1 sort-icon";
+                    }
+                });
+                th.setAttribute("data-dir", currentDir);
+                var icon = th.querySelector(".sort-icon");
+                if (icon) {
+                    icon.className = (currentDir === "asc" ? "bi bi-caret-up-fill" : "bi bi-caret-down-fill") + " ms-1 sort-icon text-primary";
+                }
+
+                var rows = Array.prototype.slice.call(tbody.querySelectorAll("tr.searchable-row"));
+                rows.sort(function (a, b) {
+                    var cellA = a.cells[colIdx];
+                    var cellB = b.cells[colIdx];
+                    var rawA = cellA ? (cellA.getAttribute("data-sort") || cellA.textContent || "").trim() : "";
+                    var rawB = cellB ? (cellB.getAttribute("data-sort") || cellB.textContent || "").trim() : "";
+
+                    var cmp;
+                    if (dataType === "num") {
+                        var numA = parseFloat(rawA.replace(",", "."));
+                        var numB = parseFloat(rawB.replace(",", "."));
+                        if (isNaN(numA)) numA = 0;
+                        if (isNaN(numB)) numB = 0;
+                        cmp = numA - numB;
+                    } else {
+                        cmp = rawA.localeCompare(rawB, "tr-TR", { sensitivity: "base" });
+                    }
+                    return currentDir === "asc" ? cmp : -cmp;
+                });
+
+                var noMatchRow = tbody.querySelector("tr.no-search-match-row");
+                rows.forEach(function (r) { tbody.appendChild(r); });
+                if (noMatchRow) tbody.appendChild(noMatchRow);
+            });
+        });
+
+        // 4. Sözleşme tarihi kontrolü (bitiş > başlangıç)
+        var startInput = document.getElementById("contractStartDate");
+        var endInput = document.getElementById("contractEndDate");
+        var contractForm = document.getElementById("addContractForm");
+        if (startInput && endInput) {
+            startInput.addEventListener("change", function () {
+                if (!startInput.value) {
+                    endInput.removeAttribute("min");
+                    return;
+                }
+                var dt = new Date(startInput.value + "T00:00:00");
+                dt.setDate(dt.getDate() + 1);
+                var yyyy = dt.getFullYear();
+                var mm = String(dt.getMonth() + 1).padStart(2, "0");
+                var dd = String(dt.getDate()).padStart(2, "0");
+                endInput.min = yyyy + "-" + mm + "-" + dd;
+            });
+        }
+        if (contractForm && startInput && endInput) {
+            contractForm.addEventListener("submit", function (e) {
+                if (startInput.value && endInput.value && endInput.value <= startInput.value) {
+                    e.preventDefault();
+                    showClientToast("The contract end date must be after the start date.", "error");
+                }
+            });
+        }
+
+        // 5. Çift tıklama koruması (POST formlarında)
+        document.querySelectorAll("form[method='post']").forEach(function (form) {
+            form.addEventListener("submit", function (e) {
+                if (e.defaultPrevented) return;
+                if (form.dataset.submitting === "1") {
+                    e.preventDefault();
+                    return;
+                }
+                form.dataset.submitting = "1";
+                var submitBtn = form.querySelector("button[type='submit']");
+                if (submitBtn) {
+                    setTimeout(function () {
+                        submitBtn.disabled = true;
+                    }, 10);
+                    setTimeout(function () {
+                        form.dataset.submitting = "";
+                        submitBtn.disabled = false;
+                    }, 8000);
+                }
+            });
+        });
+    });
+</script>
+</body>
+</html>
